@@ -18,6 +18,7 @@ import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/acce
 import type { AppRole } from "@/lib/access/roles";
 import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { asSentByRepostForm } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -183,7 +184,7 @@ const jsonRequest = (method: string, body?: unknown) =>
       "content-type": "application/json",
       ...(routeState.actorUserId === null ? {} : { "x-expected-user-id": routeState.actorUserId }),
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });

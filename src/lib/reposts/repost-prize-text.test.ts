@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
 import {
   holdsLinkOrPhoneNumber,
+  holdsLinkOrPhoneNumberInPlace,
   isRefusedGuidebookName,
   withoutLinksAndPhoneNumbers,
   withoutUnseenNameCharacters,
@@ -174,6 +175,173 @@ describe("a prize text that holds none", () => {
   });
 });
 
+describe("characters nobody sees in a contact", () => {
+  const WORD_JOINER = "\u2060";
+  const ZERO_WIDTH_JOINER = "\u200D";
+  const HANGUL_FILLER = "\u3164";
+
+  it.each([
+    ["a number split by a zero width space", hiddenlySplitNumber],
+    ["a number split by a word joiner", ["0812", "34567890"].join(WORD_JOINER)],
+    ["a number split by a joiner outside an emoji", ["0812", "34567890"].join(ZERO_WIDTH_JOINER)],
+    ["a link split by a filler", `forms${HANGUL_FILLER}.gle/abc123`],
+  ])("do not hide %s", (_name, text) => {
+    expect(holdsLinkOrPhoneNumber(text)).toBe(true);
+    expect(holdsLinkOrPhoneNumberInPlace(text)).toBe(true);
+    expect(holdsLinkOrPhoneNumber(withoutLinksAndPhoneNumbers(text))).toBe(false);
+  });
+
+  it("leaves an emoji joined into one whole", () => {
+    const family = ["\u{1F468}", "\u{1F469}", "\u{1F467}"].join(ZERO_WIDTH_JOINER);
+    const text = `Hadiah keluarga ${family}`;
+
+    expect(holdsLinkOrPhoneNumber(text)).toBe(false);
+    expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
+    expect(withoutUnseenNameCharacters(text)).toBe(text);
+  });
+});
+
+describe("a number of another country", () => {
+  it.each([
+    "+65 8123 4567",
+    "+6591234567",
+    "+1 (555) 123-4567",
+    "+60-12-345-6789",
+    `+81${EN_DASH}90${EN_DASH}1234${EN_DASH}5678`,
+    "WA +855 12 345 678",
+  ])("is a phone number: %s", (text) => {
+    expect(holdsLinkOrPhoneNumber(text)).toBe(true);
+    expect(holdsLinkOrPhoneNumberInPlace(text)).toBe(true);
+    expect(holdsLinkOrPhoneNumber(withoutLinksAndPhoneNumbers(text))).toBe(false);
+  });
+
+  it.each([
+    "Rp 5.000.000 + 2.500.000",
+    "Juara 1 + 1000000",
+    "+500 poin",
+    "+1.000.000.000",
+    "+65 812",
+  ])("is not read into an amount: %s", (text) => {
+    expect(holdsLinkOrPhoneNumber(text)).toBe(false);
+    expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
+  });
+});
+
+describe("a contact in a place", () => {
+  it.each(["Gedung Lt.II/Ruang 3, Bandung", "Gd.FT/UGM", "Fak.Tek/UGM"])(
+    "is not read into a dotted short form with a slash: %s",
+    (place) => {
+      expect(holdsLinkOrPhoneNumberInPlace(place)).toBe(false);
+      expect(holdsLinkOrPhoneNumber(place)).toBe(true);
+    },
+  );
+
+  it.each([
+    "maps.app.goo.gl/abc",
+    "example.com/peta",
+    "0812-3456-7890",
+    "@panitia",
+    "Plaza @Senayan",
+  ])("is still refused: %s", (place) => {
+    expect(holdsLinkOrPhoneNumberInPlace(place)).toBe(true);
+  });
+});
+
+describe("a short word of an address in front of a dot", () => {
+  it.each(["Fak.Bio, UGM", "Gd.ME lantai 2", "Gd.AI Center"])(
+    "is no address in a place only: %s",
+    (place) => {
+      expect(holdsLinkOrPhoneNumberInPlace(place)).toBe(false);
+      expect(holdsLinkOrPhoneNumber(place)).toBe(true);
+    },
+  );
+
+  it.each(["Gd.AI.example.com", "Kampus.AI Center", "bit.ly/aulauji"])(
+    "does not excuse another address: %s",
+    (place) => {
+      expect(holdsLinkOrPhoneNumberInPlace(place)).toBe(true);
+    },
+  );
+});
+
+describe("an amount or a time behind a plus", () => {
+  it.each([
+    "Hadiah +100 000 000 rupiah",
+    "Juara 1 +1000000000",
+    "Uang tunai +15000000 (2 orang)",
+    "Technical meeting 19.00 GMT+7 10-12-2026",
+    "Final GMT+7 10-12-2026",
+    "Bonus +500000 - 1000000",
+    "Final UTC+7 10-12-2026",
+    "Bonus Rp +15000000",
+  ])("is left whole: %s", (text) => {
+    expect(holdsLinkOrPhoneNumber(text)).toBe(false);
+    expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
+  });
+
+  it.each([
+    "+65 8123 4567",
+    "+60 12-345 6789",
+    "Juara 1 Rp 5 juta +65 8123 4567",
+    "Info +6581234567 Rp 50.000",
+    "WA +65 8123 4567 - 5000000",
+  ])("stays a phone number: %s", (text) => {
+    expect(holdsLinkOrPhoneNumber(text)).toBe(true);
+    expect(holdsLinkOrPhoneNumber(withoutLinksAndPhoneNumbers(text))).toBe(false);
+  });
+});
+
+describe("a variation selector and a tag character", () => {
+  const WHITE_FLAG = "\u{1F3F3}\uFE0F";
+  const ENGLAND_FLAG = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+
+  it.each([
+    "\uFE00",
+    "\uFE0E",
+    "\uFE0F",
+    "\u206A",
+    "\u206F",
+    "\u180B",
+    "\u180D",
+    "\u{E0020}",
+    "\u{E007F}",
+  ])("does not hide a number it splits: %j", (unseen) => {
+    const text = ["0812", "34567890"].join(unseen);
+
+    expect(holdsLinkOrPhoneNumber(text)).toBe(true);
+    expect(holdsLinkOrPhoneNumberInPlace(text)).toBe(true);
+    expect(withoutUnseenNameCharacters(text)).toBe("081234567890");
+  });
+
+  it.each(["\u{E0100}", "\u17B4", "\u{1D173}", "\u{E0001}", "\uFFF9"])(
+    "does not hide a number it splits, also outside the older lists: %j",
+    (unseen) => {
+      const text = ["0812", "34567890"].join(unseen);
+
+      expect(holdsLinkOrPhoneNumber(text)).toBe(true);
+      expect(holdsLinkOrPhoneNumberInPlace(text)).toBe(true);
+      expect(withoutUnseenNameCharacters(text)).toBe("081234567890");
+    },
+  );
+
+  it("leaves a flag and a keycap emoji as before", () => {
+    const flag = "\u{1F1EE}\u{1F1E9}";
+    const keycap = "1\uFE0F\u20E3";
+
+    expect(withoutUnseenNameCharacters(`Lomba ${flag} ${ENGLAND_FLAG}`)).toBe(
+      `Lomba ${flag} ${ENGLAND_FLAG}`,
+    );
+    expect(withoutUnseenNameCharacters(`Juara ${keycap}`)).toBe("Juara 1\u20E3");
+  });
+
+  it("stays where it belongs to an emoji", () => {
+    const text = `Lomba ${WHITE_FLAG} \u2764\uFE0F ${ENGLAND_FLAG}`;
+
+    expect(withoutUnseenNameCharacters(text)).toBe(text);
+    expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
+  });
+});
+
 describe("a guidebook name", () => {
   it.each([
     "Kategori Kat.SD/MI",
@@ -216,7 +384,7 @@ describe("a guidebook name", () => {
     expect(isRefusedGuidebookName(`Panduan${ZERO_WIDTH_SPACE}resmi`)).toBe(false);
     expect(isRefusedGuidebookName(`kampus${ZERO_WIDTH_SPACE}.ac.id`)).toBe(true);
     const request = [{ name: unseen, url: "https://lomba.example/panduan" }];
-    expect(readRepostGuidebooks(request)[0]?.name).toBe("Buku panduan");
+    expect(readRepostGuidebooks(request)[0]?.name).toBe("Dokumen lomba");
     const hidden = [{ name: "Pan\u3164duan", url: "https://lomba.example/panduan" }];
     expect(readRepostGuidebooks(hidden)[0]?.name).toBe("Panduan");
   });

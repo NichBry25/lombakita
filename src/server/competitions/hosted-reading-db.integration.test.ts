@@ -577,6 +577,21 @@ describeDb("the hosted reading routes (real database)", () => {
     });
   });
 
+  it("proposes a space for a NUL and for half of a character of two units", async () => {
+    await inRollback(async (tx) => {
+      const { institutionId, owner } = await seedHostWorkspace(tx);
+      const competitionId = await plantCompetition(tx, { institutionId });
+      stageAs(owner);
+      await attachPoster(competitionId);
+      const answered = { ...modelAnswer(), competition_name: "Olimpiade\u0000Sains\uD83DContoh" };
+      state.create.mockResolvedValue(replyWithAnswer(answered));
+
+      const answer = await readHosted(competitionId);
+
+      expect(answer.body.proposal.competition.title).toBe("Olimpiade Sains Contoh");
+    });
+  });
+
   it("an account outside the institution cannot read", async () => {
     await inRollback(async (tx) => {
       const { institutionId, owner } = await seedHostWorkspace(tx);

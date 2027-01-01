@@ -514,6 +514,7 @@ describeDb("the open search and single read of a repost", () => {
             "description",
             "descriptionNeedsSignIn",
             "cabang",
+            "stages",
           ].sort(),
         );
         expect(sortedKeys(answer.body.cabang[0])).toEqual(
@@ -531,7 +532,7 @@ describeDb("the open search and single read of a repost", () => {
         );
         expect(answer.body.cabang[0].prizeTotalAmount).toBeNull();
         expect(sortedKeys(answer.body.cabang[0].price)).toEqual(
-          ["state", "basis", "amountToday", "currency"].sort(),
+          ["state", "basis", "amountToday", "hasOtherPricesToday", "currency"].sort(),
         );
         expect(sortedKeys(answer.body.price)).toEqual(COMPETITION_PRICE_KEYS);
       }

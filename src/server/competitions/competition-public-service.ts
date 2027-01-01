@@ -22,6 +22,7 @@ import {
   sql,
   type AnyColumn,
   type SQL,
+  type SQLWrapper,
 } from "drizzle-orm";
 import {
   listCompetitionImages,
@@ -97,18 +98,22 @@ import {
   type RepostCategoryView,
 } from "@/server/reposts/repost-public-read";
 import {
+  cabangAnyPriceTodayMeetsSql,
   cabangCountsForPriceSql,
   cabangPhaseDatesSql,
   cabangRegistrationStartSql,
+  cabangTodayPriceSql,
   cardPrizeAmountsSql,
   cardPrizeRowsSql,
   channelValueSql,
+  listingResultAnnouncementSql,
   publicEventEndSql,
   publicEventStartSql,
   publicLocationCitySql,
   publicLocationSql,
   publicRegistrationStartSql,
   publicResultAnnouncementSql,
+  repostLastKnownDayColumnSql,
   repostCategoryCountSql,
   coverImageKeySql,
   repostEveryCabangStatesPriceSql,
@@ -117,7 +122,6 @@ import {
   repostOrganizerLineSql,
   repostSharedModeSql,
   repostStatedPricesAllEqualSql,
-  repostTodayPriceSql,
   repostTopicTokensSql,
   searchableDescriptionSql,
   valuesStandOnRepostRowSql,
@@ -161,9 +165,11 @@ const PUBLIC_LISTING_COLUMNS = {
   maxTeamSize: sql<number | null>`null`.mapWith(numberOrNull),
   registrationStartAt: publicRegistrationStartSql,
   registrationEndAt: competitions.registrationEndAt,
+  // NULL on a hosted competition, whose item does not carry it.
+  registrationEndHasTime: competitions.registrationEndHasTime,
   eventStartAt: publicEventStartSql,
   eventEndAt: publicEventEndSql,
-  resultAnnouncementAt: publicResultAnnouncementSql,
+  resultAnnouncementAt: listingResultAnnouncementSql,
   cancelledAt: competitions.cancelledAt,
   hasPublishedResult: competitionHasPublishedResultSql,
   publishedAt: competitions.publishedAt,
@@ -209,6 +215,7 @@ type PublicListingRow = {
   maxTeamSize: number | null;
   registrationStartAt: Date | null;
   registrationEndAt: Date | null;
+  registrationEndHasTime: boolean | null;
   eventStartAt: Date | null;
   eventEndAt: Date | null;
   resultAnnouncementAt: Date | null;
@@ -252,6 +259,7 @@ const mapPublicListingRow = (
     cabangDates,
     cardPrizeRows,
     cardPrizeAmounts,
+    registrationEndHasTime,
     ...rest
   } = row;
   const item = {
@@ -263,6 +271,7 @@ const mapPublicListingRow = (
   if (row.channel === "hosted") return item;
   return {
     ...item,
+    registrationEndHasTime,
     cabangDates: cabangDates ?? [],
     prizeRows: cardPrizeRowsOf(cardPrizeRows, cardPrizeAmounts),
   };
@@ -345,8 +354,9 @@ export type PublicCompetitionItem = {
   repostStatedPricesAllEqual: boolean;
   // A signed address for the first image of a repost, null on a hosted competition.
   coverImageUrl: string | null;
-  // The dates of each cabang and the first prize rows of a repost. A hosted competition carries
-  // neither key.
+  // Whether the close names a clock time, the dates of each cabang and the first prize rows of a
+  // repost. A hosted competition carries none of these keys.
+  registrationEndHasTime?: boolean | null;
   cabangDates?: CabangPhaseDates[];
   prizeRows?: RepostPrizeRow[];
 };
@@ -638,29 +648,29 @@ export const buildFeeCondition = (filters: PublicListingFilters): SQL | undefine
   return buildPaidFeeRangeCondition(fee);
 };
 
-// A cabang's price is the one it charges today (repostTodayPriceSql). A cabang with no price today
-// is in no fee range, free or paid, and so is one whose fee is not stated or whose price does not
-// count (cabangCountsForPriceSql).
-const CABANG_TODAY_PRICE_SQL = repostTodayPriceSql({
+// A cabang charges what is in force today: one price on a hosted cabang, one or more rows on a repost
+// cabang. A cabang with no price today is in no fee range, free or paid, and so is one whose fee is
+// not stated or whose price does not count (cabangCountsForPriceSql).
+const PRICED_CABANG = {
   id: competitionCategories.id,
   feeState: competitionCategories.feeState,
-});
+};
 
+// The lowest price of today is 0 for a free cabang and for one with a row of 0 in force.
 const buildCabangFreeCondition = (): SQL =>
-  anyCabangMeets(and(cabangCountsForPriceSql, sql`${CABANG_TODAY_PRICE_SQL} = 0`)!);
+  anyCabangMeets(and(cabangCountsForPriceSql, sql`${cabangTodayPriceSql(PRICED_CABANG)} = 0`)!);
 
 const buildCabangPaidRangeCondition = (fee: FeeRange): SQL => {
-  const startsAtLowerEnd =
-    fee.min > FEE_LOWEST ? sql`${CABANG_TODAY_PRICE_SQL} >= ${fee.min}` : undefined;
-  const endsAtUpperEnd =
-    fee.max < FEE_HIGHEST ? sql`${CABANG_TODAY_PRICE_SQL} <= ${fee.max}` : undefined;
+  const liesInRange = (price: SQLWrapper): SQL => {
+    const startsAtLowerEnd = fee.min > FEE_LOWEST ? sql`${price} >= ${fee.min}` : undefined;
+    const endsAtUpperEnd = fee.max < FEE_HIGHEST ? sql`${price} <= ${fee.max}` : undefined;
+    return and(sql`${price} > 0`, startsAtLowerEnd, endsAtUpperEnd)!;
+  };
   return anyCabangMeets(
     and(
       cabangCountsForPriceSql,
       eq(competitionCategories.feeState, "stated"),
-      sql`${CABANG_TODAY_PRICE_SQL} > 0`,
-      startsAtLowerEnd,
-      endsAtUpperEnd,
+      cabangAnyPriceTodayMeetsSql(PRICED_CABANG, liesInRange),
     )!,
   );
 };
@@ -1187,6 +1197,8 @@ const PUBLIC_DETAIL_COLUMNS = {
   resultAnnouncementAt: publicResultAnnouncementSql,
   // Read for the phase and not returned.
   cabangDates: cabangPhaseDatesSql,
+  // The day itself, for the page of a signed-in visitor. No listing read selects it.
+  lastKnownDayAt: repostLastKnownDayColumnSql,
   minimumParticipantEntries: competitions.minimumParticipantEntries,
   participationConfirmedAt: competitions.participationConfirmedAt,
   cancelledAt: competitions.cancelledAt,
@@ -1256,6 +1268,9 @@ export type PublicCompetitionDetail = {
   eventEndAt: Date | null;
   // The date the organizer committed to announcing results, if they set one.
   resultAnnouncementAt: Date | null;
+  // A repost only: the end of its last known day, for the page of a signed-in visitor. Null when
+  // none is known.
+  lastKnownDayAt?: Date | null;
   minimumParticipantEntries: number | null;
   participationConfirmedAt: Date | null;
   cancelledAt: Date | null;
@@ -1349,6 +1364,13 @@ export const hasPublishedCompetitionResult = async (
     .limit(1);
   return row !== undefined;
 };
+
+// A hosted competition has no last known day, so its detail carries no such key.
+const lastKnownDayFieldOf = (
+  channel: PublicCompetitionChannel,
+  lastKnownDayAt: Date | null,
+): Pick<PublicCompetitionDetail, "lastKnownDayAt"> =>
+  channel === "hosted" ? {} : { lastKnownDayAt };
 
 /** The id and title of a publicly visible competition at this address, or null. */
 export const findPublicCompetition = async (
@@ -1470,6 +1492,7 @@ export const getPublicCompetitionDetail = async (
     eventStartAt: row.eventStartAt,
     eventEndAt: row.eventEndAt,
     resultAnnouncementAt: row.resultAnnouncementAt,
+    ...lastKnownDayFieldOf(row.channel, row.lastKnownDayAt),
     minimumParticipantEntries: row.minimumParticipantEntries,
     participationConfirmedAt: row.participationConfirmedAt,
     cancelledAt: row.cancelledAt,

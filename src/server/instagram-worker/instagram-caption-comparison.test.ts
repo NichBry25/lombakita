@@ -50,6 +50,13 @@ it("a link the draft does not hold is named", () => {
   );
 });
 
+it("a caption link with a star for a dot of its host is the link of the draft", () => {
+  const caption = "🔗 Daftar: https://forms*gle/Abc1";
+  const input = inputOf({ registrationUrl: "https://forms.gle/Abc1" });
+
+  expect(captionPartsNotInDraft(caption, input, [])).toEqual([]);
+});
+
 it("prices the draft does not hold are named", () => {
   const caption = "1 Karya : 69.000, 2 Karya : 79.000";
 

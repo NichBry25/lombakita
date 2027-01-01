@@ -6,6 +6,7 @@ import {
   captionNotInDraftNote,
   contradictionNotesOf,
   leftOutNotesAt,
+  promoNamedNotesOf,
   qrAddressNote,
 } from "@/server/instagram-worker/instagram-review-notes";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
@@ -151,12 +152,29 @@ describe("leftOutNotesAt", () => {
     ["prize_changed", "Teks hadiah diubah karena mirip tautan, akun, atau nomor. Aslinya: isi"],
     ["prize_left_out", "Hadiah tidak masuk ke draf: isi"],
     ["contact_left_out", "Kontak tidak masuk ke draf: isi"],
-    ["guidebook_left_out", "Buku panduan tidak masuk ke draf: isi"],
+    ["guidebook_left_out", "Dokumen lomba tidak masuk ke draf: isi"],
+    ["year_to_check", "Tahun ini tidak tercetak, periksa: isi"],
   ])("writes the note of %s", (kind, note) => {
     const entries = [{ kind, text: "isi", cabangPosition: null }];
 
     expect(leftOutNotesAt(entries, null)).toEqual([note]);
     expect(leftOutNotesAt(entries, 0)).toEqual([]);
+  });
+});
+
+describe("promoNamedNotesOf", () => {
+  it("names each price and stage name that names a promo account, once", () => {
+    const wave = { name: "Via @infolomba", amount: 50_000, endsOn: null };
+    const stage = { title: "@infolomba", startDate: "2027-02-10", endDate: null };
+    const input = { categories: [cabang({ feeWaves: [wave, wave] })], stages: [stage] };
+
+    expect(promoNamedNotesOf(input)).toEqual([
+      "Nama harga atau jadwal menyebut akun info lomba. Periksa: Via @infolomba, @infolomba",
+    ]);
+  });
+
+  it("gives no note when no name does", () => {
+    expect(promoNamedNotesOf({ categories: [cabang()] })).toEqual([]);
   });
 });
 
@@ -167,6 +185,19 @@ describe("contradictionNotesOf", () => {
     expect(contradictionNotesOf(perTeam)).toEqual([
       "Jenis Individu dengan biaya per tim. Periksa postingannya.",
     ]);
+  });
+
+  it("says that a price holds until a day after registration closes", () => {
+    const late = { name: "Umum", amount: 75_000, endsOn: "2027-01-30" };
+    const close = { date: "2027-01-20", time: null };
+
+    expect(contradictionNotesOf(cabang({ registrationEnd: close, feeWaves: [late] }))).toContain(
+      "Ada harga yang berlaku sampai sesudah pendaftaran ditutup. Periksa tanggalnya.",
+    );
+    const onTheClose = { ...late, endsOn: "2027-01-20" };
+    expect(
+      contradictionNotesOf(cabang({ registrationEnd: close, feeWaves: [onTheClose] })),
+    ).toEqual([]);
   });
 
   it("says that registration opens after it closes", () => {

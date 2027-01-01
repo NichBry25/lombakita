@@ -3,7 +3,15 @@
 import { useState } from "react";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
-import { Feedback, FormInput, FormTextareaWithLimit, IconButton } from "@/components/ui";
+import {
+  Feedback,
+  FormField,
+  FormInput,
+  FormInputWithLimit,
+  FormLabel,
+  FormTextareaWithLimit,
+  IconButton,
+} from "@/components/ui";
 import { useModal } from "@/components/ui/primitives";
 import {
   CabangCard,
@@ -12,7 +20,7 @@ import {
   competitionModeChoicesIn,
 } from "@/components/institution/competition-cabang-section";
 import { TopicFieldHead, TopicPicker } from "@/components/institution/competition-topics-editor";
-import { AudiencePicker } from "@/components/reposts/repost-cabang-controls";
+import { AudiencePicker, NamedPriceRows } from "@/components/reposts/repost-cabang-controls";
 import {
   CheckNote,
   checkNoteIdOf,
@@ -28,7 +36,6 @@ import {
   BOTH_MODE_SMALLEST_TEAM_SIZE,
   cabangStartingFrom,
   modeHasTeamSize,
-  placeHasCity,
   type RepostCabangValues,
 } from "@/components/reposts/repost-form-values";
 import { RepostPrizeRows } from "@/components/reposts/repost-prize-rows";
@@ -39,15 +46,19 @@ import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { cabangNameAddsNothing } from "@/lib/reposts/repost-cabang-name";
 import {
   categoryFieldKey,
+  repostCabangFieldLabelsIn,
   type REPOST_CATEGORY_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import {
   MAX_REGISTRATION_INSTRUCTIONS_LENGTH,
   MAX_REPOST_CABANG_DESCRIPTION_LENGTH,
   MAX_REPOST_CATEGORIES,
+  MAX_REPOST_FEE_WAVES,
+  MAX_REPOST_PLACE_LENGTH,
 } from "@/lib/reposts/repost-limits";
 
 export const STALE_CATEGORY_CLOSE_MESSAGE = REPOST_FORM_WORDS.id.branches.closePassed;
@@ -216,7 +227,10 @@ function RegistrationInstructionsRow({ category, position, errors, onChange }: C
   );
 }
 
-/** Tempat: where one cabang is held, and its city while the place has one. */
+/**
+ * Tempat: the format of one cabang and where it is held. An online competition has no venue, so the
+ * field goes with it, unless it holds text the person has to see.
+ */
 function PlaceFields({
   category,
   position,
@@ -225,26 +239,60 @@ function PlaceFields({
   checkNote,
 }: CabangFieldsProps & { checkNote: string | undefined }) {
   const language = useLanguage();
-  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
+  const fieldLabels = repostCabangFieldLabelsIn(language);
+  const { online_has_no_place: onlineSentence } = useWords(REPOST_VALUE_WORDS).fixed;
+  const venueKey = keyOf(position, "locationCity");
+  const venueNoteId = `${fieldIdOf(venueKey)}-online`;
+  // Kept once typed in, so the field never goes away under the person who is typing in it.
+  const [isVenueTyped, setIsVenueTyped] = useState(false);
+  const isOnline = category.location === "online";
+  const showsVenue =
+    !isOnline || category.locationCity !== "" || isVenueTyped || Boolean(errors[venueKey]);
+  const showsOnlineNote = isOnline && category.locationCity.trim() !== "" && !errors[venueKey];
+  const changeFormat = (location: string) => {
+    setIsVenueTyped(false);
+    onChange({ location });
+  };
+  const changeVenue = (locationCity: string) => {
+    setIsVenueTyped(true);
+    onChange({ locationCity });
+  };
   return (
-    <div className="form-grid">
-      <RepostChoiceField
-        errorKey={keyOf(position, "location")}
-        errors={errors}
-        label={fieldLabels.location}
-        value={category.location}
-        onChange={(location) => onChange({ location })}
-        options={competitionLocationOptionsIn(language)}
-        checkNote={category.location === "" ? checkNote : undefined}
-      />
-      {placeHasCity(category.location) ? (
-        <RepostTextField
-          errorKey={keyOf(position, "locationCity")}
+    <div className="stack-md">
+      <div className="form-grid">
+        <RepostChoiceField
+          errorKey={keyOf(position, "location")}
           errors={errors}
-          label={fieldLabels.locationCity}
-          value={category.locationCity}
-          onChange={(locationCity) => onChange({ locationCity })}
+          label={fieldLabels.location}
+          value={category.location}
+          onChange={changeFormat}
+          options={competitionLocationOptionsIn(language)}
+          checkNote={category.location === "" ? checkNote : undefined}
         />
+      </div>
+      {showsVenue ? (
+        <FormField>
+          <FormLabel htmlFor={fieldIdOf(venueKey)} optional>
+            {fieldLabels.locationCity}
+          </FormLabel>
+          <FormInputWithLimit
+            id={fieldIdOf(venueKey)}
+            value={category.locationCity}
+            maxLength={MAX_REPOST_PLACE_LENGTH}
+            aria-invalid={errors[venueKey] ? true : undefined}
+            aria-describedby={joinIds(
+              showsOnlineNote ? venueNoteId : undefined,
+              describedByOf(venueKey, errors),
+            )}
+            onChange={(event) => changeVenue(event.target.value)}
+          />
+          {showsOnlineNote ? (
+            <p className="form-help" data-tone="attention" id={venueNoteId}>
+              {onlineSentence}
+            </p>
+          ) : null}
+          <FieldError errorKey={venueKey} errors={errors} />
+        </FormField>
       ) : null}
     </div>
   );
@@ -367,26 +415,29 @@ function RepostCabangFields({
           <ParticipantFields {...fieldProps} />
         </CabangRow>
         <CabangRow label={fieldLabels.feeState} labelId={feeLabelId} required>
-          <CabangFeeFields
-            cabang={category}
-            position={position}
-            errors={errors}
-            locked={false}
-            onChange={onChange}
-            labelId={feeLabelId}
-            choices={words.feeStateOptions}
-            checkNoteId={feeNote ? feeNoteId : undefined}
-            paidDetails={
-              <RepostChoiceField
-                errorKey={keyOf(position, "feeBasis")}
-                errors={errors}
-                label={fieldLabels.feeBasis}
-                value={category.feeBasis}
-                onChange={(feeBasis) => onChange({ feeBasis })}
-                options={words.feeBasisOptions}
-              />
-            }
-          />
+          <NamedPriceRows.Provider value>
+            <CabangFeeFields
+              cabang={category}
+              position={position}
+              errors={errors}
+              locked={false}
+              onChange={onChange}
+              labelId={feeLabelId}
+              choices={words.feeStateOptions}
+              checkNoteId={feeNote ? feeNoteId : undefined}
+              maxFeeWaves={MAX_REPOST_FEE_WAVES}
+              paidDetails={
+                <RepostChoiceField
+                  errorKey={keyOf(position, "feeBasis")}
+                  errors={errors}
+                  label={fieldLabels.feeBasis}
+                  value={category.feeBasis}
+                  onChange={(feeBasis) => onChange({ feeBasis })}
+                  options={words.feeBasisOptions}
+                />
+              }
+            />
+          </NamedPriceRows.Provider>
           <CheckNote errorKey={keyOf(position, "feeState")} note={feeNote} />
         </CabangRow>
         <TopicsRow {...fieldProps} />

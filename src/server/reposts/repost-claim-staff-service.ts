@@ -18,6 +18,7 @@ import {
   assertOperatorHasNoInstitutionRelationship,
   OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
 } from "@/server/institution-verification/operator-institution-conflict";
+import { normalizedWebsiteHostOf } from "@/server/institution-verification/tick-domain";
 import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import {
   approveClaimInTransaction,
@@ -36,6 +37,7 @@ import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-field
 import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-mutation";
 import { isBody, type Body } from "@/server/reposts/repost-body-readers";
 import {
+  assertNoStageCorrections,
   parseCabangCorrections,
   parseGuidebookCorrections,
   storeCabangCorrections,
@@ -79,6 +81,7 @@ import {
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
 import { assertStoredRepostLinksFree } from "@/server/reposts/repost-link-guard";
+import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 import { loadHouseWorkspaceId, loadRepostForUpdate } from "@/server/reposts/repost-store";
 import {
   isSlugCollision,
@@ -107,6 +110,12 @@ const STAFF_CHECK_LINES = {
     "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing atau di dokumen klaim.",
   websiteFromReader:
     "Situs penyelenggara diisi pembaca Instagram dari postingan. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
+  websiteOnSharedHost:
+    "Situs penyelenggara ada di layanan yang dipakai banyak pihak. Email yang cocok belum membuktikan pemiliknya.",
+  websiteMatchesEmail:
+    "Email ini cocok dengan situs di repost. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
+  matchingEmailProvesMembershipOnly:
+    "Email yang cocok hanya membuktikan pengaju ada di organisasi itu. Pastikan lewat kanal yang Anda temukan sendiri bahwa pengaju mewakili penyelenggara.",
 } as const;
 
 type ClaimRow = typeof repostClaims.$inferSelect;
@@ -162,9 +171,8 @@ export type ClaimQueueItem = {
   manualRepostMark: string | null;
   // When one of the source facts of the repost last changed after its first publish, or null.
   sourceChangedAfterPublishAt: Date | null;
-  // What staff confirm for this method. Null for organization_email whose domain matches the website
-  // of a repost the reader did not make, which shows the matched domain.
-  staffCheck: string | null;
+  // What staff confirm before they approve this claim.
+  staffCheck: string;
   // Only for a disputed claim: the claim that was approved first.
   approvedClaim: {
     id: string;
@@ -197,6 +205,7 @@ const NO_CORRECTIONS: OverturnCorrections = {
 const parseOverturnCorrections = (input: unknown): OverturnCorrections => {
   if (input === undefined || input === null) return NO_CORRECTIONS;
   if (!isBody(input)) throw invalidRepostValue("corrections", "Koreksi tidak valid.");
+  assertNoStageCorrections(input);
   return {
     categories: parseCabangCorrections(input),
     guidebooks: parseGuidebookCorrections(input),
@@ -379,8 +388,9 @@ const refusedResult = ({ claim, repost }: ClaimContext, note: string | null): De
 });
 
 /**
- * Approves a waiting claim under the checks an approval at once runs. When another claim of the
- * competition was approved already, this one is stored as disputed and nothing moves.
+ * Approves a waiting claim after it checks the claimant, the repost and the target again. When
+ * another claim of the competition was approved already, this one is stored as disputed and nothing
+ * moves.
  */
 export const approveClaimAsStaff = (
   actorUserId: string,
@@ -863,10 +873,26 @@ const holdsMatchingEmail = ({ method, proofValue, organizerWebsiteUrl }: OpenCla
   return organizationEmailMatch(proofValue, organizerWebsiteUrl) !== null;
 };
 
-const staffCheckLineOf = (row: OpenClaimRow): string | null => {
+const isOnSharedHost = (websiteUrl: string): boolean => {
+  const host = normalizedWebsiteHostOf(websiteUrl);
+  return host !== null && isSharedHost(host);
+};
+
+// The line about the website of a claim with a matching email: where the website came from, that its
+// host is shared, or else that staff confirm it is the organiser's.
+const websiteCheckLineOf = (row: OpenClaimRow): string => {
+  if (row.repostOrigin === "instagram_worker") return STAFF_CHECK_LINES.websiteFromReader;
+  const websiteUrl = row.organizerWebsiteUrl;
+  if (row.channel === "staff_repost" && websiteUrl !== null && isOnSharedHost(websiteUrl)) {
+    return STAFF_CHECK_LINES.websiteOnSharedHost;
+  }
+  return STAFF_CHECK_LINES.websiteMatchesEmail;
+};
+
+const staffCheckLineOf = (row: OpenClaimRow): string => {
   if (row.method === "instagram_bio") return STAFF_CHECK_LINES.instagramBio;
   if (!holdsMatchingEmail(row)) return STAFF_CHECK_LINES.contactThroughOwnChannel;
-  return row.repostOrigin === "instagram_worker" ? STAFF_CHECK_LINES.websiteFromReader : null;
+  return `${websiteCheckLineOf(row)} ${STAFF_CHECK_LINES.matchingEmailProvesMembershipOnly}`;
 };
 
 const toClaimQueueItem = async (

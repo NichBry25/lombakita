@@ -29,6 +29,7 @@ import { processRegistrationDocumentReviewedJob } from "@/server/async/jobs/regi
 import { processRegistrationDocumentsRequestedJob } from "@/server/async/jobs/registration-documents-requested";
 import { processPaymentProofSubmittedJob } from "@/server/async/jobs/payment-proof-submitted";
 import { processPaymentOutcomeJob } from "@/server/async/jobs/payment-outcome";
+import { processPaymentPayerBarredJob } from "@/server/async/jobs/payment-payer-barred";
 import { processRetentionPurgeJob } from "@/server/async/jobs/retention-purge";
 import { processPaymentExpirySweepJob } from "@/server/async/jobs/payment-expiry-sweep";
 import { processEmailEgressProbeJob } from "@/server/async/jobs/email-egress-probe";
@@ -120,6 +121,7 @@ export const ASYNC_JOB_REGISTRATIONS = [
   defineAsyncJob(ASYNC_JOB_NAMES.emailEgressProbe, processEmailEgressProbeJob),
   defineAsyncJob(ASYNC_JOB_NAMES.paymentProofSubmitted, processPaymentProofSubmittedJob),
   defineAsyncJob(ASYNC_JOB_NAMES.paymentOutcome, processPaymentOutcomeJob),
+  defineAsyncJob(ASYNC_JOB_NAMES.paymentPayerBarred, processPaymentPayerBarredJob),
   defineAsyncJob(ASYNC_JOB_NAMES.teamCloseCheck, processTeamCloseCheckJob),
   defineAsyncJob(ASYNC_JOB_NAMES.teamJoinReminder, processTeamJoinReminderJob),
   defineAsyncJob(ASYNC_JOB_NAMES.teamCancelledBelowMinimum, processTeamCancelledBelowMinimumJob),

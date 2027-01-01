@@ -412,7 +412,7 @@ describe.skipIf(skipWithoutDatabase)("who is handed the organiser's QRIS (real d
 
       expect(view?.canSubmitProof).toBe(false);
       expect(view?.canResubmitProof).toBe(false);
-      expect(view?.instructions?.qris).toEqual({ kind: "hidden" });
+      expect(view?.instructions).toBeNull();
       expect(mockGeneratePresignedGetUrl).not.toHaveBeenCalled();
     });
   });

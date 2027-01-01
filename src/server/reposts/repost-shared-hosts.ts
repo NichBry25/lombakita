@@ -1,3 +1,5 @@
+import { hostsBeforeAPathIn } from "@/lib/reposts/repost-prize-text";
+
 // Link shorteners, link pages, form and file services, site builders and social networks. An address
 // on one of them does not tell whose it is.
 const SHARED_HOSTS = [
@@ -12,6 +14,8 @@ const SHARED_HOSTS = [
   "tiny.cc",
   "intip.in",
   "gg.gg",
+  "bit.do",
+  "tiny.one",
   "goo.gl",
   "g.co",
   "linktr.ee",
@@ -68,6 +72,12 @@ const SHARED_HOSTS = [
   "web.app",
   "vercel.app",
   "netlify.app",
+  "godaddysites.com",
+  "blogspot.sg",
+  "surge.sh",
+  "neocities.org",
+  "000webhostapp.com",
+  "mailchi.mp",
   "instagram.com",
   "tiktok.com",
   "x.com",
@@ -110,6 +120,7 @@ const SHARED_HOSTS = [
   "luma.com",
   "goers.co",
   "artatix.co.id",
+  "eventpop.me",
   "yesplis.com",
   "devpost.com",
   "medium.com",
@@ -143,7 +154,7 @@ const SHARED_HOSTS = [
   "megatix.co.id",
   "tiket.com",
   "zohopublic.com",
-  "forms.visme.co",
+  "visme.co",
   "acrobat.adobe.com",
   "docsend.com",
   "trello.com",
@@ -217,6 +228,12 @@ const SHARED_HOSTS = [
   "shor.by",
   "bitly.cx",
   "linkr.id",
+  "x.gd",
+  "kutt.it",
+  "clck.ru",
+  "soo.gd",
+  "da.gd",
+  "han.gl",
 ];
 
 /** True for a host that many bodies share, by itself or as the end of a longer host at a dot. */
@@ -226,3 +243,7 @@ export const isSharedHost = (host: string): boolean => {
     (shared) => comparableHost === shared || comparableHost.endsWith(`.${shared}`),
   );
 };
+
+/** True when the text holds an address with a path on a host that many bodies share. */
+export const holdsSharedHostAddress = (text: string): boolean =>
+  hostsBeforeAPathIn(text).some((host) => isSharedHost(host));

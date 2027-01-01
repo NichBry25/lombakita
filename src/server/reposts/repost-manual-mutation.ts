@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-manual-mutation");
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import {
   institutionAuditLogs,
@@ -101,6 +101,24 @@ export const areSourceFieldsLockedByClaim = async (
   return claim !== undefined;
 };
 
+/** The number of requests to delete one contact of this repost that staff decided to carry out. */
+export const countContactRemovals = async (
+  db: Pick<Database, "select">,
+  competitionId: string,
+): Promise<number> => {
+  const [decided] = await db
+    .select({ removals: count() })
+    .from(repostTakedownRequests)
+    .where(
+      and(
+        eq(repostTakedownRequests.competitionId, competitionId),
+        eq(repostTakedownRequests.scope, "own_contact_only"),
+        eq(repostTakedownRequests.status, "done"),
+      ),
+    );
+  return decided!.removals;
+};
+
 /**
  * True once staff decided a request to delete one contact of this repost. From then on the poster
  * may not put back what staff removed: contacts, images, the guidebooks, and the description, prizes
@@ -113,18 +131,8 @@ export const isLockedByContactRemoval = async (
   db: Pick<Database, "select">,
   competitionId: string,
 ): Promise<boolean> => {
-  const [decided] = await db
-    .select({ id: repostTakedownRequests.id })
-    .from(repostTakedownRequests)
-    .where(
-      and(
-        eq(repostTakedownRequests.competitionId, competitionId),
-        eq(repostTakedownRequests.scope, "own_contact_only"),
-        eq(repostTakedownRequests.status, "done"),
-      ),
-    )
-    .limit(1);
-  return decided !== undefined;
+  const removals = await countContactRemovals(db, competitionId);
+  return removals > 0;
 };
 
 export type ManualMutation = {

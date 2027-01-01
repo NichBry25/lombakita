@@ -142,6 +142,7 @@ describe("the reading schema against the structured output limits", () => {
       "organizer_website",
       "cabang",
       "awarding_date",
+      "stages",
       "guidebooks",
       "reading_checks",
     ];

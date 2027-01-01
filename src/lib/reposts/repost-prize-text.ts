@@ -12,12 +12,22 @@ const LINK_TAIL = String.raw`[^\s()[\]]`;
 const WEB_ADDRESS = String.raw`(?:https?:\/\/|www\.)\S${LINK_TAIL}*`;
 const EMAIL_ADDRESS = String.raw`[\w.+-]{0,64}@(?:[a-z0-9-]+\.)+[a-z]{2,}`;
 const HOST_WITH_A_KNOWN_ENDING = String.raw`(?:[a-z0-9-]+\.)+(?:${LINK_ENDINGS})`;
-const DOMAIN_NAME = String.raw`(?<![a-z0-9.-])${HOST_WITH_A_KNOWN_ENDING}(?![a-z0-9])(?:[/?#]${LINK_TAIL}*)?`;
+const domainNameSource = (exemption: string): string =>
+  String.raw`(?<![a-z0-9.-])${exemption}${HOST_WITH_A_KNOWN_ENDING}(?![a-z0-9])(?:[/?#]${LINK_TAIL}*)?`;
+const DOMAIN_NAME = domainNameSource("");
+// A venue writes "Gd.AI Center": a short word of an address and one more name, with no path or port.
+// It writes "Fak.Bio/UGM" for a faculty and its university, the one such name a path may follow.
+const ADDRESS_WORDS = "fak|gd|lt|jl|kec|kab|kel|ds|no|km|blok";
+const ADDRESS_WORD_AND_A_NAME = String.raw`(?:${ADDRESS_WORDS})\.(?:${LINK_ENDINGS})(?![a-z0-9]|\.[a-z0-9]|[/?#]${LINK_TAIL}|:\d)`;
+const FACULTY_AND_UNIVERSITY = String.raw`fak\.(?:${LINK_ENDINGS})\/[a-z0-9-]+(?![a-z0-9_/?#-]|\.[a-z0-9])`;
+const PLACE_DOMAIN_NAME = domainNameSource(
+  String.raw`(?!${ADDRESS_WORD_AND_A_NAME}|${FACULTY_AND_UNIVERSITY})`,
+);
 // Any ending of two to four letters counts once a path follows it, but not the .js of a library name.
 const DOTTED_NAME_WITH_PATH = String.raw`(?<![\w.-])(?:[a-z0-9-]+\.)*[a-z0-9-]{2,}\.(?!js\/)[a-z]{2,4}\/(?!\/)(?=\S)${LINK_TAIL}*`;
 // An @ before an amount or before one of these words means "each", as in a number of winners.
 const EACH_AMOUNT = String.raw`(?:rp|idr)\.?\s?\d`;
-const EACH_WORD = String.raw`(?:masing|sertifikat|piala|medali|trofi|uang|voucher)(?![a-z0-9_]|\.[a-z0-9])`;
+const EACH_WORD = String.raw`(?:masing|sertifikat|piala|medali|trofi|uang|voucher|peserta|tim|orang|anak)(?![a-z0-9_]|\.[a-z0-9])`;
 const ACCOUNT_NAME = String.raw`(?<![a-z0-9.])@(?!${EACH_AMOUNT}|${EACH_WORD})[a-z_][a-z0-9_.]{2,}`;
 const NOT_AFTER_A_NUMBER = String.raw`(?<!\d)(?<!\d[.,])`;
 // It begins with a letter and does not follow a number, so an amount joined to a word stays whole.
@@ -47,21 +57,40 @@ const AREA_CODE_WITHOUT_0 = String.raw`[2-79]\d{1,2}`;
 const BARE_COUNTRY_CODE = String.raw`${NOT_AFTER_A_NUMBER_OR_CURRENCY}62(?= )`;
 const COUNTRY_CODE = String.raw`(?:\(\+?62\)|\+62|${BARE_COUNTRY_CODE})`;
 const INTERNATIONAL_LANDLINE_NUMBER = String.raw`${NOT_AFTER_A_NUMBER}${COUNTRY_CODE}[\s.\/${DASHES}]*(?:\(${AREA_CODE_WITHOUT_0}\)|${AREA_CODE_WITHOUT_0})[\s.\/${DASHES}]*\d{3,4}[\s.\/${DASHES}]*\d{2,4}(?!\d)`;
+// A plus beside money marks an amount when the digits behind it end in 000, and a plus right behind
+// a time zone marks a time.
+const MONEY_WORDS = "rupiah|juta|ribu|rp|idr|usd";
+const ROUND_AMOUNT = String.raw`\d+(?:\s\d{3})*(?<=000)(?!\d)`;
+const NOT_A_ROUND_AMOUNT_BEHIND_MONEY = String.raw`(?!(?<=(?:(?<![a-z])(?:${MONEY_WORDS})\.?(?: ?:)?|\$)\s?\+)${ROUND_AMOUNT})`;
+const NOT_RIGHT_BEHIND_A_ZONE = String.raw`(?<!gmt|utc)`;
+const NOT_A_ROUND_AMOUNT_BEFORE_MONEY = String.raw`(?!${ROUND_AMOUNT}\s?(?:(?:${MONEY_WORDS})(?![a-z])|\$))`;
+// Groups of digits that end in two or more groups of 000.
+const AMOUNT_GROUP_GAP = String.raw`[\s${DASHES}]+`;
+const NOT_GROUPS_OF_AN_AMOUNT = String.raw`(?!\d{1,3}(?:${AMOUNT_GROUP_GAP}\d{3})*?(?:${AMOUNT_GROUP_GAP}000){2}(?!${AMOUNT_GROUP_GAP}\d{3}(?!\d)))`;
+// A digit that does not begin a run ending in 000000.
+const PHONE_DIGIT = String.raw`(?!\d*000000(?!\d))\d`;
+// A plus and a country code other than 62, then 9 to 15 digits in all. No dot joins its groups, so
+// an amount written with dots is never read as one.
+const FOREIGN_NUMBER = String.raw`(?<!\d)${NOT_RIGHT_BEHIND_A_ZONE}\+(?!62)${NOT_A_ROUND_AMOUNT_BEHIND_MONEY}${NOT_A_ROUND_AMOUNT_BEFORE_MONEY}${NOT_GROUPS_OF_AN_AMOUNT}(?:${PHONE_DIGIT}[\s()${DASHES}]*){8,14}${PHONE_DIGIT}(?!\d)`;
 
-const CONTACT_SOURCE = [
-  WEB_ADDRESS,
-  EMAIL_ADDRESS,
-  DOMAIN_NAME,
-  DOTTED_NAME_WITH_PATH,
-  ACCOUNT_NAME,
-  MOBILE_NUMBER,
-  SLASHED_MOBILE_NUMBER,
-  UNSPACED_NUMBER_FROM_8,
-  GROUPED_NUMBER_FROM_8,
-  LANDLINE_NUMBER,
-  INTERNATIONAL_LANDLINE_NUMBER,
-  UNDERSCORED_ACCOUNT_NAME,
-].join("|");
+const contactSourceOf = (domainName: string, dottedNamePatterns: readonly string[]): string =>
+  [
+    WEB_ADDRESS,
+    EMAIL_ADDRESS,
+    domainName,
+    ...dottedNamePatterns,
+    ACCOUNT_NAME,
+    MOBILE_NUMBER,
+    SLASHED_MOBILE_NUMBER,
+    UNSPACED_NUMBER_FROM_8,
+    GROUPED_NUMBER_FROM_8,
+    LANDLINE_NUMBER,
+    INTERNATIONAL_LANDLINE_NUMBER,
+    FOREIGN_NUMBER,
+    UNDERSCORED_ACCOUNT_NAME,
+  ].join("|");
+
+const CONTACT_SOURCE = contactSourceOf(DOMAIN_NAME, [DOTTED_NAME_WITH_PATH]);
 
 // A dot with a slash alone is no address, so that "Kat.SD/MI" stays a name. A host that nothing
 // follows is one only when it is the whole name, so that "Kat.AI" stays a name too.
@@ -74,11 +103,23 @@ const ADDRESS_IN_A_NAME_PATTERN = new RegExp(
 
 const CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "i");
 const EVERY_CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "gi");
-// Characters nobody sees, which would otherwise split a number or a link apart.
-const INVISIBLE_PATTERN = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
-// The longer list that a guidebook name loses. U+200D is judged apart, because it joins emoji.
-const UNSEEN_NAME_PATTERN =
-  /[\u00AD\u034F\u061C\u115F\u1160\u180E\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\u2800\u3164\uFEFF\uFFA0]/g;
+// A venue writes "Gd.FT/UGM" for a building and a faculty, so a dot with a slash is no address there.
+const PLACE_CONTACT_PATTERN = new RegExp(contactSourceOf(PLACE_DOMAIN_NAME, []), "i");
+// A host ends at a slash, a question mark, a hash or a port. Neither a dot at its end nor an
+// underscore before it hides it.
+const EVERY_HOST_BEFORE_A_PATH_PATTERN =
+  /(?<![a-z0-9.-])((?:[a-z0-9-]+\.)+[a-z0-9-]+)\.?(?::\d+|\/(?!\/)(?=\S)|[?#](?=\S))/gi;
+/** The body of a character class of what nobody sees, the blank of Braille included. */
+export const UNSEEN_CHARACTER_CLASS = String.raw`\p{Default_Ignorable_Code_Point}\u2800`;
+// Characters nobody sees, which would otherwise split a number or a link apart or stand as a name.
+// U+200D, U+FE0F and U+E0020 to U+E007F are judged apart, because emoji are made with them.
+const UNSEEN_NAME_PATTERN = new RegExp(
+  String.raw`(?![\u200D\uFE0F\u{E0020}-\u{E007F}])[${UNSEEN_CHARACTER_CLASS}\uFFF9-\uFFFB]`,
+  "gu",
+);
+const SELECTOR_OUTSIDE_EMOJI_PATTERN = /(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}])\uFE0F/gu;
+// The first group is the emoji a flag is written behind.
+const TAG_RUN_PATTERN = /(\p{Extended_Pictographic}\uFE0F?)?[\u{E0020}-\u{E007F}]+/gu;
 const JOINER_OUTSIDE_EMOJI_PATTERN = new RegExp(
   String.raw`(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D|\u200D(?!\p{Extended_Pictographic})`,
   "gu",
@@ -86,7 +127,13 @@ const JOINER_OUTSIDE_EMOJI_PATTERN = new RegExp(
 const EMPTY_BRACKETS_PATTERN = /\(\s*\)|\[\s*\]/g;
 const LOOSE_END_CHARACTER_PATTERN = /[\s:;,-]/;
 
-const withoutInvisibleCharacters = (text: string): string => text.replace(INVISIBLE_PATTERN, "");
+// A joiner between two emoji, the selector of an emoji and the letters of a flag stay.
+const visibleTextOf = (text: string): string =>
+  text
+    .replace(UNSEEN_NAME_PATTERN, "")
+    .replace(SELECTOR_OUTSIDE_EMOJI_PATTERN, "")
+    .replace(TAG_RUN_PATTERN, (run, flagEmoji) => (flagEmoji ? run : ""))
+    .replace(JOINER_OUTSIDE_EMOJI_PATTERN, "");
 
 // The form the patterns read: full-width and other look-alike characters as their plain ones, and one
 // space for each run of spaces.
@@ -104,14 +151,24 @@ const withoutLooseEnd = (text: string): string => {
   return text.slice(0, end);
 };
 
-export const holdsLinkOrPhoneNumber = (text: string): boolean => {
-  const visibleText = withoutInvisibleCharacters(text);
-  return CONTACT_PATTERN.test(judgedFormOf(visibleText));
+export const holdsLinkOrPhoneNumber = (text: string): boolean =>
+  CONTACT_PATTERN.test(judgedFormOf(visibleTextOf(text)));
+
+/**
+ * The same judgement for the venue of a competition, where a dotted name with a path passes, and so
+ * does a short word of an address before a dot and one more name.
+ */
+export const holdsLinkOrPhoneNumberInPlace = (place: string): boolean =>
+  PLACE_CONTACT_PATTERN.test(judgedFormOf(visibleTextOf(place)));
+
+/** The dotted names that a path, a query, a fragment or a port follows, each read as a host. */
+export const hostsBeforeAPathIn = (text: string): string[] => {
+  const matches = judgedFormOf(visibleTextOf(text)).matchAll(EVERY_HOST_BEFORE_A_PATH_PATTERN);
+  return Array.from(matches, (match) => match[1]!);
 };
 
-/** A guidebook name without the characters nobody sees, trimmed. A joiner between two emoji stays. */
-export const withoutUnseenNameCharacters = (name: string): string =>
-  name.replace(UNSEEN_NAME_PATTERN, "").replace(JOINER_OUTSIDE_EMOJI_PATTERN, "").trim();
+/** A name without the characters nobody sees, trimmed. An emoji keeps what it is made with. */
+export const withoutUnseenNameCharacters = (name: string): string => visibleTextOf(name).trim();
 
 /**
  * True when a guidebook name holds a control character or a web address: one that starts with
@@ -128,7 +185,7 @@ export const isRefusedGuidebookName = (name: string): boolean => {
 const withEveryContactTakenOut = (judgedText: string): string => {
   const remainingText = tidiedText(judgedText.replace(EVERY_CONTACT_PATTERN, " "));
   if (!holdsLinkOrPhoneNumber(remainingText)) return remainingText;
-  return withEveryContactTakenOut(judgedFormOf(remainingText));
+  return withEveryContactTakenOut(judgedFormOf(visibleTextOf(remainingText)));
 };
 
 /**
@@ -136,7 +193,7 @@ const withEveryContactTakenOut = (judgedText: string): string => {
  * tidied. A text that holds none, also once tidied, keeps its own characters.
  */
 export const withoutLinksAndPhoneNumbers = (text: string): string => {
-  const visibleText = withoutInvisibleCharacters(text);
+  const visibleText = visibleTextOf(text);
   const tidiedOwnText = tidiedText(visibleText);
   const holdsNone = !holdsLinkOrPhoneNumber(visibleText) && !holdsLinkOrPhoneNumber(tidiedOwnText);
   // An end such as ",-" belongs to an amount unless a removal left it there.

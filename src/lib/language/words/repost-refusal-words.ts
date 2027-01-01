@@ -89,12 +89,12 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       repost_email_not_confirmed: "Konfirmasi email Anda dulu sebelum melanjutkan.",
       host_trust_removed: HOST_TRUST_REMOVED_ID,
       competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-      repost_guidebook_file_not_found: "Berkas buku panduan tidak ditemukan pada repost ini.",
+      repost_guidebook_file_not_found: "Berkas dokumen lomba tidak ditemukan pada repost ini.",
       repost_reading_unavailable:
         "Pembacaan postingan sedang tidak tersedia. Isi kolomnya secara manual.",
       repost_reading_rate_limited: `${READING_TOO_OFTEN_ID} Coba lagi nanti.`,
       repost_reading_nothing_to_read:
-        "Tidak ada yang bisa dibaca. Tempel keterangan, unggah buku panduan, atau tambahkan gambar poster.",
+        "Tidak ada yang bisa dibaca. Tempel keterangan, unggah dokumen lomba, atau tambahkan gambar poster.",
       repost_reading_refused:
         "Isi postingan ini tidak bisa dibaca otomatis. Isi kolomnya secara manual.",
       repost_reading_cut_short:
@@ -147,12 +147,13 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       host_trust_removed: HOST_TRUST_REMOVED_EN,
       competition_organizer_contact_missing:
         COMPETITION_EDITOR_WORDS.en.saveRefusals.competition_organizer_contact_missing,
-      repost_guidebook_file_not_found: "The guidebook file was not found on this repost.",
+      repost_guidebook_file_not_found:
+        "The competition document file was not found on this repost.",
       repost_reading_unavailable:
         "Reading the post is not available right now. Fill in the fields manually.",
       repost_reading_rate_limited: `${READING_TOO_OFTEN_EN} Try again later.`,
       repost_reading_nothing_to_read:
-        "There is nothing to read. Paste the caption, upload a guidebook or add a poster image.",
+        "There is nothing to read. Paste the caption, upload a competition document or add a poster image.",
       repost_reading_refused:
         "The content of this post cannot be read automatically. Fill in the fields manually.",
       repost_reading_cut_short:

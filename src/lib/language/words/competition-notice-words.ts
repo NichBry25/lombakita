@@ -201,7 +201,7 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
       participantsFrozen: {
         title: "Lomba sedang diperiksa",
         body: (competitionTitle) =>
-          `"${competitionTitle}" sedang diperiksa staf Lombakita. Jangan transfer dulu. Pendaftaran Anda tetap tersimpan.`,
+          `"${competitionTitle}" sedang diperiksa staf Lombakita. Disarankan untuk tidak transfer terlebih dahulu. Pendaftaran Anda tetap tersimpan.`,
       },
       participantsLifted: {
         body: (competitionTitle, nextSentence) =>
@@ -338,7 +338,7 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
       participantsFrozen: {
         title: "Competition being checked",
         body: (competitionTitle) =>
-          `"${competitionTitle}" is being checked by Lombakita staff. If you still have a payment to make, do not transfer money yet. Your registration or team stays saved.`,
+          `"${competitionTitle}" is being checked by Lombakita staff. If you still have a payment to make, we recommend that you do not transfer yet. Your registration or team stays saved.`,
       },
       participantsLifted: {
         body: (competitionTitle, nextSentence) =>

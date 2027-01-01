@@ -188,7 +188,7 @@ beforeEach(() => {
 });
 
 describe("the MCP address", () => {
-  it("both protocol versions list every tool and call the two open ones", async () => {
+  it("both protocol versions list every tool and call the open ones", async () => {
     const versions = [
       {
         version: LEGACY_VERSION,
@@ -214,6 +214,11 @@ describe("the MCP address", () => {
         "tools/call",
         { name: "read_competition", arguments: { institutionSlug: "ruang", slug: "lomba" } },
         "read_competition",
+      );
+      const pages = await send(
+        "tools/call",
+        { name: "get_account_pages", arguments: {} },
+        "get_account_pages",
       );
 
       const tools = listed.body.result.tools;
@@ -251,6 +256,7 @@ describe("the MCP address", () => {
         ["list_my_registrations", "Pendaftaran saya", readsOnly],
         ["read_my_registration", "Baca pendaftaran saya", readsOnly],
         ["list_my_open_invitations", "Undangan tim saya", readsOnly],
+        ["get_account_pages", "Halaman akun", readsOnly],
       ]);
       for (const tool of tools) {
         expect(tool.inputSchema.type).toBe("object");
@@ -269,6 +275,19 @@ describe("the MCP address", () => {
         searched.body.result.structuredContent,
       );
       expect(errorCodeOf(read), version).toBe("competition_not_found");
+      const origin = resolveSiteOrigin();
+      expect(pages.body.result?.structuredContent, version).toEqual({
+        changePassword: `${origin}/auth/change-password`,
+        disconnectApp: `${origin}/connected-apps`,
+        profile: `${origin}/profile`,
+        inbox: `${origin}/inbox`,
+        savedCompetitions: `${origin}/saved`,
+        organizerPages: `${origin}/recruiter-dashboard`,
+        contact: `${origin}/kontak`,
+        contactNote:
+          "There is no page to change the email address or to close the account. The person " +
+          "asks Lombakita on the contact page.",
+      });
     }
     expect(searchOpenCompetitions).toHaveBeenCalledTimes(2);
     expect(readOpenCompetition).toHaveBeenCalledTimes(2);
@@ -468,11 +487,11 @@ describe("the MCP address", () => {
     const listed = await readReply(await POST(request));
 
     const tools = listed.body.result.tools;
-    expect(tools).toHaveLength(15);
+    expect(tools).toHaveLength(16);
     const text = JSON.stringify(tools);
     expect(text).not.toContain("\\p");
     expect(text).not.toContain("Contacts are never included");
-    expect(text.length).toBeLessThan(74164);
+    expect(text.length).toBeLessThan(76178);
     expect(tools[0].outputSchema.properties.results.items.properties.registrationEndAt).toEqual({
       anyOf: [{ type: "string", format: "date-time" }, { type: "null" }],
     });

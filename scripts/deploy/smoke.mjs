@@ -7,14 +7,20 @@
  * credentials reach each service from there. Only this one exercises the deployed runtime, which
  * is where Vercel injects environment values and where a request actually gets served.
  *
- * Dependency-free on purpose (global fetch only) so it can run before or without `npm ci`.
+ * Dependency-free on purpose (only what Node ships with) so it can run before or without `npm ci`.
  *
  * Vercel Deployment Protection: set VERCEL_AUTOMATION_BYPASS_SECRET and the bypass header is sent
  * automatically. Without it a protected deployment answers 401 to this script, which is reported
  * as a distinct, actionable failure rather than a generic bad status.
  */
 
+import { validateHeaderValue } from "node:http";
+
+const BYPASS_HEADER = "x-vercel-protection-bypass";
 const HEALTH_PATH = "/api/health";
+const MAX_REDIRECTS = 10;
+const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
+const FOLLOWED_PROTOCOLS = ["http:", "https:"];
 const ENGLISH_HOME_PATH = "/en";
 const ENGLISH_HTML_TAG = /<html\b[^>]*\slang="en"/;
 const RETRY_DELAYS_MS = [3_000, 5_000, 8_000, 13_000];
@@ -30,9 +36,64 @@ if (!baseUrl) {
 // would otherwise travel into an HTTP header.
 const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
 
+const canTravelInHeader = (value) => {
+  try {
+    validateHeaderValue(BYPASS_HEADER, value);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// Checked before the first request because the error `fetch` raises for such a value quotes it.
+if (bypassSecret && !canTravelInHeader(bypassSecret)) {
+  console.error("VERCEL_AUTOMATION_BYPASS_SECRET holds a character that a header cannot carry.");
+  process.exit(1);
+}
+
 // x-vercel-set-bypass-cookie is deliberately NOT sent: it asks Vercel to set a cookie so later
 // browser requests bypass too, and this script makes one-shot requests that never reuse a session.
-const requestHeaders = bypassSecret ? { "x-vercel-protection-bypass": bypassSecret } : {};
+const requestHeaders = bypassSecret ? { [BYPASS_HEADER]: bypassSecret } : {};
+
+const originWithoutWww = (url) => {
+  const { protocol, host } = new URL(url);
+  return `${protocol}//${host.replace(/^www\./, "")}`;
+};
+
+const requestHeadersFor = (url) =>
+  originWithoutWww(url) === originWithoutWww(baseUrl) ? requestHeaders : {};
+
+const redirectTarget = (location, currentUrl) => {
+  const target = URL.canParse(location, currentUrl) ? new URL(location, currentUrl) : undefined;
+
+  if (!target || !FOLLOWED_PROTOCOLS.includes(target.protocol)) {
+    throw new Error("redirect to an address that cannot be followed");
+  }
+
+  return target.href;
+};
+
+// Redirects are followed by hand because `fetch` keeps a custom header when a redirect leaves the
+// host, which would hand the bypass secret to another site.
+const fetchKeepingSecretOnHost = async (url) => {
+  let currentUrl = url;
+
+  for (let redirectCount = 0; ; redirectCount += 1) {
+    const headers = requestHeadersFor(currentUrl);
+    const response = await fetch(currentUrl, { headers, redirect: "manual" });
+    const location = response.headers.get("location");
+
+    if (!REDIRECT_STATUSES.includes(response.status) || !location) {
+      return response;
+    }
+
+    if (redirectCount === MAX_REDIRECTS) {
+      throw new Error(`more than ${MAX_REDIRECTS} redirects`);
+    }
+
+    currentUrl = redirectTarget(location, currentUrl);
+  }
+};
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -48,9 +109,8 @@ const fail = (label, detail) => {
 };
 
 // `fetch` reports every transport problem as the same opaque "TypeError: fetch failed" and puts
-// the actual reason — DNS failure, TLS error, redirect loop — on `cause`. Reporting only the
-// message turns four distinct faults into one indistinguishable line, which is how a diagnosis
-// turns into a bisection.
+// the actual reason (DNS failure, TLS error) on `cause`. Reporting only the message turns distinct
+// faults into one indistinguishable line, which is how a diagnosis turns into a bisection.
 const describeError = (error) => {
   const parts = [];
   let current = error;
@@ -70,8 +130,8 @@ const describeProtectionBlock = () =>
   "Bypass for Automation, then add it as a GitHub secret) or disable protection for this " +
   "environment.";
 
-// Protection does NOT answer 401. It answers 302 to vercel.com/sso-api, and fetch follows that
-// to a 200 HTML login page — so status alone reports success on a request that never reached the
+// Protection does NOT answer 401. It answers 302 to vercel.com/sso-api, and following that ends
+// on a 200 HTML login page — so status alone reports success on a request that never reached the
 // app. The reliable signal is where the redirect chain ended up: bounced onto vercel.com means
 // the deployment refused us. A same-site or apex redirect (www → apex is a real 308) is
 // unaffected, because only the vercel.com SSO host counts as a block.
@@ -101,7 +161,7 @@ const APP_MARKER = "lombakita";
 const fetchHealth = async () => {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      const response = await fetch(`${baseUrl}${HEALTH_PATH}`, { headers: requestHeaders });
+      const response = await fetchKeepingSecretOnHost(`${baseUrl}${HEALTH_PATH}`);
 
       if (response.status !== 502 && response.status !== 504) {
         return { response, body: await response.text() };
@@ -160,7 +220,7 @@ const checkHealth = async () => {
 // Undefined when the request brought no page to read, which is already reported under `label`.
 const fetchPage = async (label, url) => {
   try {
-    const response = await fetch(url, { headers: requestHeaders });
+    const response = await fetchKeepingSecretOnHost(url);
 
     if (isProtectionBlocked(response)) {
       fail(label, describeProtectionBlock());

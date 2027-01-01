@@ -233,7 +233,7 @@ const CLAIM: ClaimQueueItem = {
   },
   manualRepostMark: null,
   sourceChangedAfterPublishAt: null,
-  staffCheck: null,
+  staffCheck: "Pemeriksaan dasar uji.",
   approvedClaim: null,
   overturnContent: null,
 };

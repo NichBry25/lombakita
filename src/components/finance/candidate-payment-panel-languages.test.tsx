@@ -493,7 +493,7 @@ describe("the card in English", () => {
     expect(pill()).toBe("Waiting for payment");
     expect(
       screen.getByText(
-        "Do not transfer money yet. Lombakita staff are checking this competition. We will let you know when the check is finished.",
+        "We recommend that you do not transfer yet. Lombakita staff are checking this competition. We will let you know when the check is finished.",
       ),
     ).toBeTruthy();
     expect(termText("Amount")).toBe("Rp\u00a0200,000");

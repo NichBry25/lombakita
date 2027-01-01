@@ -6346,6 +6346,11 @@ input.form-input[type="file"]::file-selector-button {
   text-align: start;
 }
 
+.detail-facts-main .detail-fee-name {
+  font-family: var(--font-body);
+  font-size: var(--text-meta);
+}
+
 .detail-facts-more {
   padding: var(--space-4);
   border-block-start: var(--border-thin) solid var(--color-line);
@@ -7321,6 +7326,41 @@ input.form-input[type="file"]::file-selector-button {
   min-height: var(--control-height-md);
   margin: 0;
   color: var(--color-ink-soft);
+}
+
+/* A repost price also has a name, so its fields start narrower to stay on one line. */
+.fee-wave-row > .fee-wave-name {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.fee-wave-named > .form-field,
+.fee-wave-named > .fee-wave-until-close {
+  flex-basis: 9rem;
+}
+
+/* On a phone the name and the amount each stand alone, over the date and its bin. */
+@media (max-width: 40rem) {
+  .fee-wave-row > .fee-wave-name,
+  .fee-wave-named > .fee-wave-name + .form-field {
+    flex-basis: 100%;
+  }
+}
+
+/* The name of a stage stands over its two dates. */
+.repost-stage-name {
+  grid-column: 1 / -1;
+}
+
+.repost-event-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.repost-event-dates > p {
+  margin: 0;
 }
 
 /* The reject pop-up: one 16 px step between its rows. The participant's name sits right after its

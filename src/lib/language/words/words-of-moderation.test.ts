@@ -53,3 +53,18 @@ describe("the Indonesian side", () => {
     expect(ROLE_LABEL_WORDS.id.app.reviewer_or_judge).toBe("Peninjau / juri");
   });
 });
+
+describe("the effect of a suspension on participants", () => {
+  it.each([
+    [
+      "id",
+      "Semua lomba institusi ini yang masih berjalan ikut dibekukan. Peserta disarankan untuk tidak transfer terlebih dahulu.",
+    ],
+    [
+      "en",
+      "All running competitions of this institution are frozen too. Participants are advised not to transfer yet.",
+    ],
+  ] as const)("says they are advised not to transfer in %s", (language, sentence) => {
+    expect(MODERATION_WORDS[language].institutionActions.suspend.effectLine).toBe(sentence);
+  });
+});

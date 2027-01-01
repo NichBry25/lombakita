@@ -393,3 +393,16 @@ describe("organiserHandleOf", () => {
     expect(organiserHandleOf(null)).toBeNull();
   });
 });
+
+describe("a printed site on a site builder", () => {
+  const markedPositionsOf = (site: string) =>
+    markedImagePositionsOf(answerWithChecks(markOn("image 1", site)), 2);
+
+  it("is judged by its host alone, so a promo word in the path makes no mark", () => {
+    expect(markedPositionsOf("himadkv.vercel.app/infolomba")).toEqual(new Set());
+  });
+
+  it("stays a mark when its host is a promo account", () => {
+    expect(markedPositionsOf("infolomba.vercel.app/poster")).toEqual(new Set([0]));
+  });
+});

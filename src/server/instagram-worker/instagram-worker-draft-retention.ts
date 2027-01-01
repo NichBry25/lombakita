@@ -28,9 +28,9 @@ export type WorkerDraftExpiryOutcome = {
 /**
  * Deletes the Instagram worker's drafts that staff never published, once their last close has
  * passed or, with no close, 30 days after they were made, as a staff delete does, their guidebook
- * files, texts on how to register and person links included, and returns how many drafts it deleted
- * and how many of their guidebook files it could not delete from storage. It never touches a listing
- * without the worker's mark or one that is not a draft.
+ * files, texts on how to register, price names and person links included, and returns how many
+ * drafts it deleted and how many of their guidebook files it could not delete from storage. It
+ * never touches a listing without the worker's mark or one that is not a draft.
  */
 export const expireUnreviewedInstagramWorkerDrafts = async (
   db: Database,

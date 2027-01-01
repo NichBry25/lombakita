@@ -20,7 +20,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
-import { plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
+import { asSentByRepostForm, plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -129,6 +129,9 @@ const WORKSPACE_NAME = "Himpunan Resmi";
 const INSTAGRAM_HANDLE = "himpunanuji";
 const CONTACT_NAME = "Panitia Uji Staf";
 const STAFF_NOTE = "Diperiksa staf lewat surel penyelenggara.";
+const MATCHING_EMAIL_PROOF_LINE =
+  "Email yang cocok hanya membuktikan pengaju ada di organisasi itu. Pastikan lewat kanal yang Anda temukan sendiri bahwa pengaju mewakili penyelenggara.";
+const MATCHING_WEBSITE_LINE = `Email ini cocok dengan situs di repost. Pastikan situs itu milik penyelenggara sebelum menyetujui. ${MATCHING_EMAIL_PROOF_LINE}`;
 const NEW_REGISTRATION_URL = "https://lomba.example/daftar-koreksi";
 const LOMBA_DESCRIPTION = "Deskripsi lomba uji klaim.";
 const REQUESTER_EMAIL = "penyelenggara.nyata@contoh.test";
@@ -335,7 +338,7 @@ const jsonRequest = (method: string, body?: unknown, headers: Record<string, str
       ...(routeState.actorUserId === null ? {} : { "x-expected-user-id": routeState.actorUserId }),
       ...headers,
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
@@ -366,6 +369,18 @@ const decideClaim = async (claimId: string, body: Body): Promise<Reply> =>
   reply(
     await decideClaimRoute(jsonRequest("POST", body), { params: Promise.resolve({ claimId }) }),
   );
+
+// Files a claim as the signed-in claimant and has staff approve it, answering what the approval did.
+const fileApprovedClaim = async (
+  tx: Database,
+  competitionId: string,
+  body: Body,
+): Promise<{ body: { claimId: string; outcome: string } }> => {
+  const filed = await fileClaim(competitionId, body);
+  actAs(await seedStaff(tx, "penyetuju"), "platform_ops");
+  const approved = await decideClaim(filed.body.claimId, { action: "approve", note: null });
+  return { body: { claimId: filed.body.claimId, outcome: approved.body.claim.outcome } };
+};
 
 const readDocument = async (claimId: string, documentIndex: string): Promise<Reply> =>
   reply(
@@ -607,7 +622,7 @@ type Dispute = {
   secondClaimId: string;
 };
 
-// The first claim passes at once and moves the repost. The second is stored disputed.
+// Staff approve the first claim, which moves the repost. The second is stored disputed.
 const buildMovedThenDisputed = async (
   tx: Database,
   fields: Body = lombaFields(),
@@ -615,7 +630,8 @@ const buildMovedThenDisputed = async (
   const competitionId = await createStaffRepost(tx, fields);
   const first = await seedClaimant(tx, "pertama");
   actAs(first.user);
-  const moved = await fileClaim(
+  const moved = await fileApprovedClaim(
+    tx,
     competitionId,
     moveClaimBody("organization_email", first.workspaceId),
   );
@@ -865,13 +881,14 @@ describeDb("the approval and refusal of a waiting claim (real database)", () => 
       claimId: string,
       institutionId: string,
       expectedStatus = "pending",
+      earlierApprovals = 0,
     ) => {
       expect((await rowOf(tx, competitionId)).institutionId).toBe(institutionId);
       const claim = await claimRowOf(tx, claimId);
       expect(claim.status).toBe(expectedStatus);
       expect(claim.decidedByUserId).toBeNull();
       expect(await auditRowsOf(tx, CLAIM_STAFF_AUDIT_EVENTS.approved, competitionId)).toHaveLength(
-        0,
+        earlierApprovals,
       );
     };
 
@@ -940,6 +957,7 @@ describeDb("the approval and refusal of a waiting claim (real database)", () => 
         dispute.secondClaimId,
         dispute.first.workspaceId,
         "disputed",
+        1,
       );
     });
   });
@@ -1188,7 +1206,8 @@ describeDb("the decision of a dispute (real database)", () => {
       const competitionId = await createStaffRepost(tx);
       const first = await seedClaimant(tx, "pertama");
       actAs(first.user);
-      const moved = await fileClaim(
+      const moved = await fileApprovedClaim(
+        tx,
         competitionId,
         moveClaimBody("organization_email", first.workspaceId),
       );
@@ -1315,7 +1334,11 @@ describeDb("the decision of a dispute (real database)", () => {
       const before = await rowOf(tx, competitionId);
       const first = await seedClaimant(tx, "pertama");
       actAs(first.user);
-      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      const takenDown = await fileApprovedClaim(
+        tx,
+        competitionId,
+        takeDownClaimBody("organization_email"),
+      );
       expect(takenDown.body.outcome).toBe("taken_down");
       const second = await seedClaimant(tx, "kedua");
       actAs(second.user);
@@ -1371,7 +1394,11 @@ describeDb("the decision of a dispute (real database)", () => {
       const competitionId = await createStaffRepost(tx);
       const first = await seedClaimant(tx, "pertama");
       actAs(first.user);
-      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      const takenDown = await fileApprovedClaim(
+        tx,
+        competitionId,
+        takeDownClaimBody("organization_email"),
+      );
       expect(takenDown.body.outcome).toBe("taken_down");
       const second = await seedClaimant(tx, "kedua");
       actAs(second.user);
@@ -1401,7 +1428,8 @@ describeDb("the decision of a dispute (real database)", () => {
       const before = await rowOf(tx, competitionId);
       const first = await seedClaimant(tx, "pertama");
       actAs(first.user);
-      const moved = await fileClaim(
+      const moved = await fileApprovedClaim(
+        tx,
         competitionId,
         moveClaimBody("organization_email", first.workspaceId),
       );
@@ -1554,7 +1582,8 @@ describeDb("the decision of a dispute (real database)", () => {
       const before = await rowOf(tx, competitionId);
       const first = await seedClaimant(tx, "pertama");
       actAs(first.user);
-      const moved = await fileClaim(
+      const moved = await fileApprovedClaim(
+        tx,
         competitionId,
         moveClaimBody("organization_email", first.workspaceId),
       );
@@ -1620,7 +1649,11 @@ describeDb("the decision of a dispute (real database)", () => {
       const competitionId = await createStaffRepost(tx);
       const claimant = await seedClaimant(tx, "pertama");
       actAs(claimant.user);
-      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      const takenDown = await fileApprovedClaim(
+        tx,
+        competitionId,
+        takeDownClaimBody("organization_email"),
+      );
       expect(takenDown.body.outcome).toBe("taken_down");
       const staff = await seedStaff(tx);
       actAs(staff, "platform_ops");
@@ -1661,7 +1694,11 @@ describeDb("the decision of a dispute (real database)", () => {
       const fileId = await plantNamedGuidebookFile(tx, competitionId);
       const claimant = await seedClaimant(tx, "pertama");
       actAs(claimant.user);
-      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      const takenDown = await fileApprovedClaim(
+        tx,
+        competitionId,
+        takeDownClaimBody("organization_email"),
+      );
       expect(takenDown.body.outcome).toBe("taken_down");
       const held = { fileIds: [fileId], namedIds: [fileId] };
       expect(await guidebookHoldingsOf(tx, competitionId)).toEqual(held);
@@ -1683,7 +1720,11 @@ describeDb("the decision of a dispute (real database)", () => {
     const fileId = await plantNamedGuidebookFile(tx, competitionId);
     const claimant = await seedClaimant(tx, "pertama");
     actAs(claimant.user);
-    const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+    const takenDown = await fileApprovedClaim(
+      tx,
+      competitionId,
+      takeDownClaimBody("organization_email"),
+    );
     expect(takenDown.body.outcome).toBe("taken_down");
     return { competitionId, claimId: takenDown.body.claimId, fileId };
   };
@@ -1764,7 +1805,11 @@ describeDb("the decision of a dispute (real database)", () => {
       const competitionId = await createStaffRepost(tx, fields);
       const claimant = await seedClaimant(tx, "pertama");
       actAs(claimant.user);
-      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      const takenDown = await fileApprovedClaim(
+        tx,
+        competitionId,
+        takeDownClaimBody("organization_email"),
+      );
       expect(takenDown.body.outcome).toBe("taken_down");
       const contactsOf = async () =>
         (await categoryRowsOf(tx, competitionId)).map((row) => [
@@ -1798,7 +1843,11 @@ describeDb("the decision of a dispute (real database)", () => {
       for (const competitionId of [withList, withColumn]) {
         const claimant = await seedClaimant(tx, "pertama");
         actAs(claimant.user);
-        const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+        const takenDown = await fileApprovedClaim(
+          tx,
+          competitionId,
+          takeDownClaimBody("organization_email"),
+        );
         expect(takenDown.body.outcome).toBe("taken_down");
         await ageClaimTakedown(tx, competitionId, 30);
       }
@@ -1874,7 +1923,11 @@ describeDb("the decision of a dispute (real database)", () => {
       const house = await houseWorkspaceOf(tx);
       const claimant = await seedClaimant(tx, "pertama");
       actAs(claimant.user);
-      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      const takenDown = await fileApprovedClaim(
+        tx,
+        competitionId,
+        takeDownClaimBody("organization_email"),
+      );
       expect(takenDown.body.outcome).toBe("taken_down");
 
       const down = await rowOf(tx, competitionId);
@@ -1933,7 +1986,11 @@ describeDb("the decision of a dispute (real database)", () => {
       const house = await houseWorkspaceOf(tx);
       const claimant = await seedClaimant(tx, "pertama");
       actAs(claimant.user);
-      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      const takenDown = await fileApprovedClaim(
+        tx,
+        competitionId,
+        takeDownClaimBody("organization_email"),
+      );
       expect(takenDown.body.outcome).toBe("taken_down");
       // Planted directly: the suspension screen is not a route of this step.
       await tx
@@ -2084,6 +2141,64 @@ describeDb("the documents of a claim (real database)", () => {
     });
   });
 
+  // The staff line of a move with a matching email on a repost whose website is the given one.
+  const staffLineFor = async (
+    tx: Database,
+    organizerWebsiteUrl: string,
+    organizationDomain: string,
+  ): Promise<string | null | undefined> => {
+    const competitionId = await createStaffRepost(tx, lombaFields({ organizerWebsiteUrl }));
+    const claimant = await seedClaimant(tx, "penyelenggara", organizationDomain);
+    actAs(claimant.user);
+    const filed = await fileClaim(
+      competitionId,
+      moveClaimBody("organization_email", claimant.workspaceId),
+    );
+    expect(filed.body.outcome).toBe("pending");
+    const staff = await seedStaff(tx);
+    const queue = await listClaimQueue(staff.id, tx);
+    return queue.find((item) => item.id === filed.body.claimId)?.staffCheck;
+  };
+
+  it("the staff line names a typed website on a shared host", async () => {
+    await inRollback(async (tx) => {
+      const line = await staffLineFor(tx, "https://goers.co", "goers.co");
+
+      expect(line).toBe(
+        `Situs penyelenggara ada di layanan yang dipakai banyak pihak. Email yang cocok belum membuktikan pemiliknya. ${MATCHING_EMAIL_PROOF_LINE}`,
+      );
+    });
+  });
+
+  it("a claim with a matching email on a staff repost gets the website line", async () => {
+    await inRollback(async (tx) => {
+      const line = await staffLineFor(tx, `${ORGANIZER_SITE}/lomba`, ORGANIZER_DOMAIN);
+
+      expect(line).toBe(MATCHING_WEBSITE_LINE);
+    });
+  });
+
+  it("an overturn whose corrections hold stages is refused and nothing changes", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx);
+      const before = await rowOf(tx, dispute.competitionId);
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const refused = await decideClaim(dispute.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: { stages: [] },
+      });
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.message).toBe(
+        "Halaman ini sudah berubah. Muat ulang halaman lalu coba lagi.",
+      );
+      expect(await rowOf(tx, dispute.competitionId)).toEqual(before);
+      expect((await claimRowOf(tx, dispute.secondClaimId)).status).toBe("disputed");
+    });
+  });
+
   it("the staff line names the reader's website", async () => {
     await inRollback(async (tx) => {
       const readerRepostId = await createReaderRepost(tx);
@@ -2106,10 +2221,10 @@ describeDb("the documents of a claim (real database)", () => {
 
       const readerClaim = queue.find((item) => item.id === onReaderRepost.claimId);
       expect(readerClaim?.staffCheck).toBe(
-        "Situs penyelenggara diisi pembaca Instagram dari postingan. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
+        `Situs penyelenggara diisi pembaca Instagram dari postingan. Pastikan situs itu milik penyelenggara sebelum menyetujui. ${MATCHING_EMAIL_PROOF_LINE}`,
       );
       const manualClaim = queue.find((item) => item.id === onManualRepost.claimId);
-      expect(manualClaim?.staffCheck).toBeNull();
+      expect(manualClaim?.staffCheck).toBe(MATCHING_WEBSITE_LINE);
     });
   });
 

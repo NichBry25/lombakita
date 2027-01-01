@@ -39,6 +39,7 @@ import { loadCabangPriceNow, type CabangPriceNow } from "@/server/competitions/c
 // here rather than at the page so the affordance can be WITHHELD rather than rendered and refused,
 // the same posture DEC-0131 sets for the cancel control. Once a proof exists the others are told who
 // sent it and are shown no account to transfer to, because a second transfer has no row and no record.
+// A rejection that forbids a new proof shows the account to nobody, for the same reason.
 
 /**
  * What the payer is shown of the organiser's QRIS. The bare storage key never appears here.
@@ -119,11 +120,14 @@ export type CandidatePaymentView = {
    * repoint a payer who is mid-transfer at an account the payer never agreed to.
    *
    * Null for a payment created before the snapshot existed (every priced manual payment written
-   * from now on has one, because `createPayment` refuses without it), and while the competition is
-   * under review.
+   * from now on has one, because `createPayment` refuses without it), while the competition is
+   * under review, and while it is hidden from this viewer.
    */
   instructions: CandidatePaymentInstructionsView | null;
-  /** True while a proof stands that this viewer neither sent nor may replace. */
+  /**
+   * True while a proof stands that this viewer neither sent nor may replace, and while a rejection
+   * forbids a new one.
+   */
   instructionsHiddenFromViewer: boolean;
   proof: CandidatePaymentProofView | null;
   /** The member who sent the standing proof, when one exists. */
@@ -318,8 +322,10 @@ export const loadCandidatePaymentView = async (
       ? await loadCabangPriceNow(db, anchor.competitionId, anchor.categoryId, now)
       : null;
   const proofSender = proof ? await loadProofSender(proof.submittedByUserId, userId, db) : null;
+  const newProofForbidden = proof?.status === "rejected" && !proof.resubmissionAllowed;
   const instructionsAreForViewer =
-    proof === undefined || viewerCanSendProof || proofSender?.isViewer === true;
+    !newProofForbidden &&
+    (proof === undefined || viewerCanSendProof || proofSender?.isViewer === true);
   const qris = await resolveQrisView(
     snapshot?.qrisR2Key ?? null,
     payment.receivingInstitutionId,

@@ -377,9 +377,9 @@ export function GuideInEnglish() {
               for now.
             </li>
             <li>
-              Participants stay registered and are asked not to transfer money yet. Uploads of
-              documents and submissions are paused, but files already sent stay stored. The
-              cancellation cutoff before the event does not apply during the check.
+              Participants stay registered and are advised not to transfer yet. Uploads of documents
+              and submissions are paused, but files already sent stay stored. The cancellation
+              cutoff before the event does not apply during the check.
             </li>
             <li>
               The organizer can only view data and verify or reject proofs of transfer that were

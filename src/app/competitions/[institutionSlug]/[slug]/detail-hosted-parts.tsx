@@ -4,7 +4,9 @@ import { LocalDate } from "@/components/ui/local-date";
 import { daysFromToday } from "@/app/candidate-dashboard/dashboard-dates";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import { getCompetitionCancellationReasonLabel } from "@/lib/competitions/competition-participation";
+import { formatWib, formatWibDateStamp } from "@/lib/dates/date-format";
 import {
+  getCompetitionPhaseLabel,
   resolveResultAnnouncement,
   type CompetitionPhase,
 } from "@/lib/competitions/competition-phase";
@@ -15,8 +17,10 @@ import { COMPETITION_TIMELINE_WORDS } from "@/lib/language/words/competition-tim
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type { PublicWinnerLine } from "@/server/competitions/public-winners-read";
 import type { PublicPrizeView, RepostCategoryView } from "@/server/reposts/repost-public-read";
+import type { RepostStageInput } from "@/server/reposts/repost-stages";
 import { DetailPrizeCards } from "./detail-prize-cards";
 import type { LinimasaNode } from "./linimasa-nodes";
+import { withStageNodes } from "./repost-timeline";
 import {
   buildCategoryRows,
   cabangCloseBadgeOf,
@@ -66,6 +70,25 @@ const eventNodesOf = (competition: Detail, language: AppLanguage): DatedNode[] =
   ];
 };
 
+// A hosted competition shows its rounds in place of the event dates. The rounds of a repost are its
+// stages, which join the other dates afterwards (repostStagesOf).
+const roundAndEventNodesOf = (competition: Detail, language: AppLanguage): DatedNode[] => {
+  if (competition.channel !== "hosted") return eventNodesOf(competition, language);
+  const roundNodes = roundNodesOf(competition);
+  return roundNodes.length > 0 ? roundNodes : eventNodesOf(competition, language);
+};
+
+// The stages of a claimed repost in the order its public page reads them. A repost writes every
+// round with a first day.
+const repostStagesOf = (competition: Detail): RepostStageInput[] => {
+  const stages = competition.rounds.map(({ title, startsAt, endsAt }) => ({
+    title,
+    startDate: formatWibDateStamp(startsAt!),
+    endDate: endsAt ? formatWibDateStamp(endsAt) : null,
+  }));
+  return stages.sort((first, second) => first.startDate.localeCompare(second.startDate));
+};
+
 const closeNodeOf = (
   competition: Detail,
   onlyCabang: RepostCategoryView | null,
@@ -108,9 +131,7 @@ export function linimasaNodesOf(
       hasTime: true,
     }),
     closeNodeOf(competition, onlyCabang, nearestClose, now, language),
-    ...(competition.rounds.length > 0
-      ? roundNodesOf(competition)
-      : eventNodesOf(competition, language)),
+    ...roundAndEventNodesOf(competition, language),
     node("submission", words.submissionDeadline, onlyCabang?.submissionDeadlineAt ?? null, {
       hasTime: onlyCabang?.submissionDeadlineHasTime === true,
     }),
@@ -122,7 +143,7 @@ export function linimasaNodesOf(
     ),
   ];
   const isRound = (entry: DatedNode) => entry.key.startsWith("round-");
-  return nodes
+  const dateNodes = nodes
     .filter((entry) => entry.at !== null || isRound(entry))
     .sort(byDate)
     .map((entry) => ({
@@ -130,6 +151,8 @@ export function linimasaNodesOf(
       at: entry.at?.toISOString() ?? null,
       endsAt: entry.endsAt?.toISOString() ?? null,
     }));
+  if (competition.channel === "hosted") return dateNodes;
+  return withStageNodes(dateNodes, repostStagesOf(competition));
 }
 
 type CabangCloses = Pick<PublicCompetitionDetail, "cabang">["cabang"];
@@ -163,11 +186,13 @@ export function getCompetitionPhaseDate(
     | "eventStartAt"
     | "eventEndAt"
     | "resultAnnouncementAt"
+    | "lastKnownDayAt"
     | "cancelledAt"
     | "cabang"
   >,
   now: Date,
 ) {
+  if (phase === "finished") return competition.lastKnownDayAt ?? null;
   if (phase === "cancelled") return competition.cancelledAt;
   if (phase === "upcoming") return competition.registrationStartAt;
   if (isRegistrationOpenPhase(phase)) {
@@ -393,7 +418,9 @@ export function PrizesSection({
 
 // ------------------------------------------------------------------------- Side card date
 
-type SideDate = { label: string; at: Date | null; hasTime: boolean };
+// A day that ends at midnight WIB, such as a last known day, is written in WIB: a device east of
+// that zone would show the next day.
+type SideDate = { label: string; at: Date | null; hasTime: boolean; isWibDay?: true };
 
 type SideDateSource = Pick<Detail, "resultAnnouncementAt" | "eventEndAt">;
 
@@ -430,6 +457,10 @@ export function sideDateOf(
   if (phase === "registration_closed") {
     return { label: words.nodes.registrationClose, at: phaseMoment, hasTime: true };
   }
+  if (phase === "finished") {
+    const label = getCompetitionPhaseLabel("finished", language);
+    return { label, at: phaseMoment, hasTime: false, isWibDay: true };
+  }
   if (phase === "results_announced") {
     const at = competition.resultAnnouncementAt ?? competition.eventEndAt;
     return { label: words.nodes.results, at, hasTime: false };
@@ -443,6 +474,11 @@ const daysLeftLabelOf = (days: number, language: AppLanguage): string => {
   if (days === 1) return words.tomorrow;
   return words.daysLeft(days);
 };
+
+function SideDay({ date, at, language }: { date: SideDate; at: Date; language: AppLanguage }) {
+  if (!date.isWibDay) return <LocalDate value={at} format="shortDate" />;
+  return <time dateTime={at.toISOString()}>{formatWib(at, "shortDate", language)}</time>;
+}
 
 /** The side card's date: what it is, the day large, then the time and how far away it is. */
 export function SideCardDate({
@@ -462,7 +498,7 @@ export function SideCardDate({
     <div className="detail-side-date">
       <p className="detail-side-label">{date.label}</p>
       <p className="detail-side-day">
-        {date.at ? <LocalDate value={date.at} format="shortDate" /> : words.notScheduled}
+        {date.at ? <SideDay date={date} at={date.at} language={language} /> : words.notScheduled}
       </p>
       {date.at ? (
         <p className="detail-side-meta">

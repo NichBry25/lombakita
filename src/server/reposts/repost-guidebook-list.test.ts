@@ -40,49 +40,49 @@ describe("the reader of the guidebook list", () => {
 
     expect(read).toEqual([
       { name: "Panduan Esai", url: LINK, fileId: null },
-      { name: "Buku panduan", url: null, fileId: "file-1" },
-      { name: "Buku panduan", url: "https://panduan.example.org/poster", fileId: null },
+      { name: "Dokumen lomba", url: null, fileId: "file-1" },
+      { name: "Dokumen lomba", url: "https://panduan.example.org/poster", fileId: null },
     ]);
   });
 
   it.each<[string, unknown, string, string]>([
-    ["a value that is no list", {}, "guidebooks", "Daftar buku panduan tidak valid."],
-    ["an entry that is no object", [null], "guidebooks.0.url", "Buku panduan tidak valid."],
+    ["a value that is no list", {}, "guidebooks", "Daftar dokumen lomba tidak valid."],
+    ["an entry that is no object", [null], "guidebooks.0.url", "Dokumen lomba tidak valid."],
     [
       "a name over the limit",
       [{ name: "a".repeat(81), url: LINK }],
       "guidebooks.0.name",
-      "Nama buku panduan terlalu panjang. Maksimal 80 karakter.",
+      "Nama dokumen lomba terlalu panjang. Maksimal 80 karakter.",
     ],
     [
       "an entry with neither a link nor a file",
       [{ name: "Panduan", url: "", fileId: "" }],
       "guidebooks.0.url",
-      "Setiap buku panduan diisi tautan atau berkas, salah satu saja.",
+      "Setiap dokumen lomba diisi tautan atau berkas, salah satu saja.",
     ],
     [
       "an entry with both a link and a file",
       [{ url: LINK, fileId: "file-1" }],
       "guidebooks.0.url",
-      "Setiap buku panduan diisi tautan atau berkas, salah satu saja.",
+      "Setiap dokumen lomba diisi tautan atau berkas, salah satu saja.",
     ],
     [
       "a link that is no web link",
       [{ url: "panduan.pdf" }],
       "guidebooks.0.url",
-      "Tautan buku panduan harus diawali http:// atau https://.",
+      "Tautan dokumen lomba harus diawali http:// atau https://.",
     ],
     [
       "the same link twice",
       [{ url: LINK }, { url: "http://www.panduan.example.org/esai/?utm_source=ig" }],
       "guidebooks.1.url",
-      "Buku panduan yang sama tidak boleh dicantumkan dua kali.",
+      "Dokumen lomba yang sama tidak boleh dicantumkan dua kali.",
     ],
     [
       "the same file twice",
       [{ fileId: "file-1" }, { name: "Lain", fileId: "file-1" }],
       "guidebooks.1.fileId",
-      "Buku panduan yang sama tidak boleh dicantumkan dua kali.",
+      "Dokumen lomba yang sama tidak boleh dicantumkan dua kali.",
     ],
   ])("refuses %s", (_case, raw, field, message) => {
     const refusal = refusalOf(() => readRepostGuidebooks(raw));
@@ -129,7 +129,7 @@ describe("the names of the old guidebooks", () => {
   it("names a guidebook every cabang holds without a cabang title, and lists it once", () => {
     const cabang = [holder("Esai", LINK), holder("Poster", LINK)];
 
-    expect(withOldGuidebooks([], cabang, null)).toEqual([linked("Buku panduan", LINK)]);
+    expect(withOldGuidebooks([], cabang, null)).toEqual([linked("Dokumen lomba", LINK)]);
   });
 
   it("names a guidebook by the titles of the cabang that hold it, in cabang order", () => {
@@ -169,11 +169,11 @@ describe("the names of the old guidebooks", () => {
 
     expect(withOldGuidebooks(listed, cabang, LINK)).toEqual([
       ...listed,
-      { name: "Buku panduan", url: null, fileId: "file-1" },
+      { name: "Dokumen lomba", url: null, fileId: "file-1" },
     ]);
   });
 
   it("adds the guidebook link of a row that still holds the values", () => {
-    expect(withOldGuidebooks([], [holder("Esai")], LINK)).toEqual([linked("Buku panduan", LINK)]);
+    expect(withOldGuidebooks([], [holder("Esai")], LINK)).toEqual([linked("Dokumen lomba", LINK)]);
   });
 });

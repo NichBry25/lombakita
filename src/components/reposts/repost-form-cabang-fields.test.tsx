@@ -5,6 +5,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
+import {
+  fromHostedCategoryResponse,
+  toHostedCategoriesRequestBody,
+} from "@/components/institution/competition-cabang-values";
 import { RepostForm, type RepostPoster } from "@/components/reposts/repost-form";
 import {
   EMPTY_REPOST_FORM_VALUES,
@@ -163,6 +167,8 @@ const readingResultOfCabang = (names: string[]) => {
   return {
     proposal: checked.proposal,
     checks: checked.checks,
+    notFilledIn: [],
+    stagesWithYearToCheck: [],
     imageCutOff: checked.imageCutOff,
     imagesSent: 0,
     leftOutImagePositions: [],
@@ -210,7 +216,7 @@ describe("the fields of one cabang of a repost", () => {
       "Hadiah",
       "Deskripsi cabang",
     ]);
-    expect(headings).toEqual(["Tentang lomba", "Detail lomba"]);
+    expect(headings).toEqual(["Tentang lomba", "Detail lomba", "Jadwal lain"]);
   });
 
   it("sends every own value of a cabang and none of the old keys", async () => {
@@ -221,11 +227,9 @@ describe("the fields of one cabang of a repost", () => {
     typeInto(card.getByLabelText("Tautan pendaftaran"), "https://contoh.id/daftar");
     typeInto(card.getByLabelText("Cara/ketentuan mendaftar"), "Kirim email ke panitia.");
     typeInto(card.getByLabelText("Pendaftaran dibuka"), "2027-08-01");
-    typeInto(card.getByLabelText("Pelaksanaan mulai"), "2027-12-10");
-    typeInto(card.getByLabelText("Pelaksanaan selesai"), "2027-12-12");
     typeInto(card.getByLabelText("Pengumuman hasil"), "2027-12-20");
     chooseOption(/^Lokasi/, /^Offline$/);
-    typeInto(card.getByLabelText(labelWithMarker("Kota", "opsional")), "Bandung");
+    typeInto(card.getByLabelText(labelWithMarker("Tempat", "opsional")), "Bandung");
     press("Tambah hadiah");
     typeInto(card.getByLabelText(labelWithMarker("Nama hadiah 1", "wajib")), "Juara 1");
     typeInto(card.getByLabelText(labelWithMarker("Hadiah 1", "wajib")), "Trofi");
@@ -237,8 +241,8 @@ describe("the fields of one cabang of a repost", () => {
       registrationUrl: "https://contoh.id/daftar",
       registrationInstructions: "Kirim email ke panitia.",
       registrationStartDate: "2027-08-01",
-      eventStartDate: "2027-12-10",
-      eventEndDate: "2027-12-12",
+      eventStartDate: null,
+      eventEndDate: null,
       resultAnnouncementDate: "2027-12-20",
       location: "offline",
       locationCity: "Bandung",
@@ -277,8 +281,6 @@ describe("the fields of one cabang of a repost", () => {
       card.getByLabelText("Pendaftaran dibuka"),
       card.getByLabelText(labelWithMarker("Pendaftaran ditutup", "wajib")),
       card.getByLabelText("Batas pengumpulan karya"),
-      card.getByLabelText("Pelaksanaan mulai"),
-      card.getByLabelText("Pelaksanaan selesai"),
       card.getByLabelText("Pengumuman hasil"),
     ]) {
       expect(label.getAttribute("type")).toBe("date");
@@ -290,19 +292,163 @@ describe("the fields of one cabang of a repost", () => {
     ]);
   });
 
-  it("shows the city only for a place that has one, and sends none for an online lomba", async () => {
+  it("keeps a typed place in view for an online lomba and sends it as it stands", async () => {
     answerEverySaveWithOk();
     renderForm();
-    const cityField = () => firstCard().queryByLabelText(/^Kota/);
-    expect(cityField()).toBeNull();
+    const placeField = () => firstCard().queryByLabelText(/^Tempat/) as HTMLInputElement | null;
 
     chooseOption(/^Lokasi/, /^Offline$/);
-    typeInto(cityField()!, "Bandung");
+    typeInto(placeField()!, "Bandung");
     chooseOption(/^Lokasi/, /^Online$/);
 
-    expect(cityField()).toBeNull();
+    expect(placeField()!.value).toBe("Bandung");
     const [cabang] = (await sentBody()).categories;
-    expect(cabang).toMatchObject({ location: "online", locationCity: null });
+    expect(cabang).toMatchObject({ location: "online", locationCity: "Bandung" });
+  });
+
+  it("offers the place while the format is not known, and sends it", async () => {
+    answerEverySaveWithOk();
+    renderForm();
+    const placeField = firstCard().getByLabelText(labelWithMarker("Tempat", "opsional"));
+
+    expect(placeField.getAttribute("maxlength")).toBe("300");
+    typeInto(placeField, "Gedung Serbaguna, Bandung");
+
+    const [cabang] = (await sentBody()).categories;
+    expect(cabang).toMatchObject({ location: null, locationCity: "Gedung Serbaguna, Bandung" });
+  });
+
+  it("keeps the last day of a named price that is the last row", async () => {
+    answerEverySaveWithOk();
+    renderForm({
+      categories: [
+        cabangWith({
+          feeState: "stated",
+          feeBasis: "per_person",
+          feeWaves: [{ name: "", amount: "50000", endsOn: "", untilClose: true }],
+        }),
+      ],
+    });
+    const card = firstCard();
+    const heldUntilClose = () => card.queryByText("sampai pendaftaran ditutup");
+    expect(heldUntilClose()).toBeTruthy();
+
+    typeInto(card.getByLabelText(labelWithMarker("Nama harga 1", "opsional")), "Early Bird");
+
+    expect(heldUntilClose()).toBeNull();
+    typeInto(card.getByLabelText(labelWithMarker("Sampai tanggal 1", "opsional")), "2027-08-01");
+    const [cabang] = (await sentBody()).categories;
+    expect(cabang?.feeWaves).toEqual([{ name: "Early Bird", amount: 50000, endsOn: "2027-08-01" }]);
+  });
+
+  it("keeps and sends the last day of a price that becomes the last one without a name", async () => {
+    answerEverySaveWithOk();
+    renderForm({
+      categories: [
+        cabangWith({
+          feeState: "stated",
+          feeBasis: "per_person",
+          feeWaves: [
+            { name: "", amount: "50000", endsOn: "2027-08-01", untilClose: false },
+            { name: "", amount: "75000", endsOn: "", untilClose: true },
+          ],
+        }),
+      ],
+    });
+    const card = firstCard();
+
+    fireEvent.click(card.getByRole("button", { name: /^Hapus gelombang.*2/ }));
+
+    const lastDay = card.getByLabelText(labelWithMarker("Sampai tanggal 1", "opsional"));
+    expect((lastDay as HTMLInputElement).value).toBe("2027-08-01");
+    expect(card.queryByText("sampai pendaftaran ditutup")).toBeNull();
+    const [cabang] = (await sentBody()).categories;
+    expect(cabang?.feeWaves).toEqual([{ name: null, amount: 50000, endsOn: "2027-08-01" }]);
+  });
+
+  it("keeps an emptied last day while the focus is in it and drops it when the focus leaves", () => {
+    renderForm({
+      categories: [
+        cabangWith({
+          feeState: "stated",
+          feeBasis: "per_person",
+          feeWaves: [{ name: "", amount: "50000", endsOn: "2027-08-01", untilClose: true }],
+        }),
+      ],
+    });
+    const card = firstCard();
+    const lastDay = card.getByLabelText(labelWithMarker("Sampai tanggal 1", "opsional"));
+
+    fireEvent.focus(lastDay);
+    typeInto(lastDay, "");
+
+    expect(lastDay.isConnected).toBe(true);
+    expect(card.queryByText("sampai pendaftaran ditutup")).toBeNull();
+
+    fireEvent.blur(lastDay);
+
+    expect(card.queryByLabelText(/^Sampai tanggal 1/)).toBeNull();
+    expect(card.getByText("sampai pendaftaran ditutup")).toBeTruthy();
+  });
+
+  it("moves the focus to the name of the price whose add fills the list", () => {
+    const ninePrices = Array.from({ length: 9 }, (_, at) => ({
+      name: `Gelombang ${at + 1}`,
+      amount: "50000",
+      endsOn: "",
+      untilClose: false,
+    }));
+    renderForm({
+      categories: [
+        cabangWith({ feeState: "stated", feeBasis: "per_person", feeWaves: ninePrices }),
+      ],
+    });
+    const card = firstCard();
+
+    fireEvent.click(card.getByRole("button", { name: "Tambah gelombang" }));
+
+    expect(card.queryByRole("button", { name: "Tambah gelombang" })).toBeNull();
+    const newName = card.getByLabelText(labelWithMarker("Nama harga 10", "opsional"));
+    expect(document.activeElement).toBe(newName);
+  });
+
+  it("leaves the hosted editor's request for two prices without a price name", () => {
+    const stored = fromHostedCategoryResponse({
+      id: "cat_1",
+      position: 0,
+      title: "Biologi",
+      registrationEnd: { date: "2027-03-10", time: null },
+      submissionDeadline: null,
+      audience: ["umum"],
+      mode: "individual",
+      minTeamSize: null,
+      maxTeamSize: null,
+      feeState: "stated",
+      feeWaves: [
+        { amount: 50000, endsOn: "2027-03-01" },
+        { amount: 75000, endsOn: null },
+      ],
+      topics: ["essay"],
+      description: null,
+      minimumParticipantEntries: null,
+      groupLinks: [],
+      resultAnnouncement: null,
+    });
+
+    const sent = JSON.parse(JSON.stringify(toHostedCategoriesRequestBody([stored])));
+
+    expect(sent.categories[0].feeWaves).toStrictEqual([
+      { amount: 50000, endsOn: "2027-03-01" },
+      { amount: 75000, endsOn: null },
+    ]);
+  });
+
+  it("shows no place for an online lomba that holds none", () => {
+    renderForm();
+
+    chooseOption(/^Lokasi/, /^Online$/);
+
+    expect(firstCard().queryByLabelText(/^Tempat/)).toBeNull();
   });
 
   it("says what an empty Topik is stored as, and is quiet once one is picked", () => {
@@ -323,19 +469,19 @@ describe("the fields of one cabang of a repost", () => {
     expect(card.queryByText(sentence)).toBeNull();
   });
 
-  it("adds up to ten prize rows", () => {
+  it("adds up to twenty prize rows", () => {
     renderForm();
     const addButton = () =>
       screen.getByRole("button", { name: "Tambah hadiah" }) as HTMLButtonElement;
 
-    for (let added = 0; added < 10; added += 1) {
+    for (let added = 0; added < 20; added += 1) {
       fireEvent.click(addButton());
     }
 
-    expect(screen.getByText("10/10")).toBeTruthy();
+    expect(screen.getByText("20/20")).toBeTruthy();
     expect(addButton().disabled).toBe(true);
-    const name = firstCard().getByLabelText(labelWithMarker("Nama hadiah 10", "wajib"));
-    const text = firstCard().getByLabelText(labelWithMarker("Hadiah 10", "wajib"));
+    const name = firstCard().getByLabelText(labelWithMarker("Nama hadiah 20", "wajib"));
+    const text = firstCard().getByLabelText(labelWithMarker("Hadiah 20", "wajib"));
     expect(name.getAttribute("maxlength")).toBe("300");
     expect(text.getAttribute("maxlength")).toBe("300");
   });
@@ -431,8 +577,6 @@ describe("the fields of one cabang of a repost", () => {
       "registrationStartDate",
       "registrationEnd",
       "submissionDeadline",
-      "eventStartDate",
-      "eventEndDate",
       "resultAnnouncementDate",
       "location",
       "locationCity",
@@ -440,6 +584,8 @@ describe("the fields of one cabang of a repost", () => {
       expect(second?.[key]).toEqual(first?.[key]);
     }
     expect(second).toMatchObject({
+      eventStartDate: null,
+      eventEndDate: null,
       registrationEnd: { date: "2027-09-01", time: "17:00" },
       submissionDeadline: { date: "2027-10-01", time: "12:00" },
       title: "",
@@ -551,6 +697,7 @@ describe("the fields of one cabang of a repost", () => {
     const description = firstCard().getByLabelText(/^Deskripsi cabang/);
 
     expect(description.getAttribute("maxlength")).toBe("2000");
-    expect(screen.getByText("0 / 2000")).toBeTruthy();
+    // The description and the text on how to register.
+    expect(screen.getAllByText("0 / 2000")).toHaveLength(2);
   });
 });

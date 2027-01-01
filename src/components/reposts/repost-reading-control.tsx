@@ -28,7 +28,11 @@ import {
   READING_DIALOG_FORM_ID,
   RepostReadingDialogForm,
 } from "@/components/reposts/repost-reading-dialog";
-import { guidebookChangesOf, proposalToFormValues } from "@/components/reposts/repost-reading-fill";
+import {
+  guidebookChangesOf,
+  newStagesOf,
+  proposalToFormValues,
+} from "@/components/reposts/repost-reading-fill";
 import {
   RepostReadingPanel,
   unreadGuidebooksLineOf,
@@ -242,6 +246,8 @@ type OpenReading = {
   unreadGuidebooks: RepostReadingResult["unreadGuidebooks"];
   websiteSkipReason: RepostReadingResult["websiteSkipReason"];
   checks: RepostReadingResult["checks"];
+  notFilledIn: RepostReadingResult["notFilledIn"];
+  stagesWithYearToCheck: RepostReadingResult["stagesWithYearToCheck"];
   imageCutOff: boolean;
   sourcePostNeeded: boolean;
 };
@@ -352,11 +358,13 @@ export function RepostReadingControl({
       guidebookFiles,
     });
     if (isOrganizerNameLocked) delete proposed.organizerDisplayName;
-    const { guidebooks = [], ...otherProposed } = proposed;
+    const { guidebooks = [], stages = [], ...otherProposed } = proposed;
     const holdsNothingToShow =
       Object.keys(otherProposed).length === 0 &&
       guidebookChangesOf(currentValues.guidebooks, guidebooks).length === 0 &&
+      newStagesOf(currentValues.stages, stages).length === 0 &&
       result.checks.length === 0 &&
+      result.notFilledIn.length === 0 &&
       !result.imageCutOff &&
       !result.sourcePostNeeded;
     if (holdsNothingToShow) {
@@ -374,6 +382,8 @@ export function RepostReadingControl({
       unreadGuidebooks,
       websiteSkipReason: result.websiteSkipReason,
       checks: result.checks,
+      notFilledIn: result.notFilledIn,
+      stagesWithYearToCheck: result.stagesWithYearToCheck,
       imageCutOff: result.imageCutOff,
       sourcePostNeeded: result.sourcePostNeeded,
     };
@@ -462,6 +472,8 @@ export function RepostReadingControl({
           unreadGuidebooks={openReading.unreadGuidebooks}
           websiteSkipReason={openReading.websiteSkipReason}
           checks={openReading.checks}
+          notFilledIn={openReading.notFilledIn}
+          stagesWithYearToCheck={openReading.stagesWithYearToCheck}
           imageCutOff={openReading.imageCutOff}
           sourcePostNeeded={openReading.sourcePostNeeded}
           onUse={useChosenValues}

@@ -30,7 +30,7 @@ const READING_URL = `${REPOST_PATH}/reading`;
 const EXPECTED_USER_HEADER = "x-expected-user-id";
 const WEBSITE = "https://lomba.example.org/info";
 const WAITING = "Membaca postingan. Ini bisa sampai satu menit.";
-const WAITING_WITH_GUIDEBOOK = "Membaca postingan dan buku panduan. Ini bisa sampai tiga menit.";
+const WAITING_WITH_GUIDEBOOK = "Membaca postingan dan dokumen lomba. Ini bisa sampai tiga menit.";
 const NOTHING_FOUND =
   "Tidak ada isian yang bisa diambil dari postingan ini. Isi kolomnya secara manual.";
 
@@ -61,6 +61,8 @@ const refusal = (status: number, code: string, message = "server text", fields?:
 const readingResultOf = (patch: Record<string, unknown> = {}) => ({
   proposal: { title: "Lomba Esai Nasional" },
   checks: [],
+  notFilledIn: [],
+  stagesWithYearToCheck: [],
   imageCutOff: false,
   imagesSent: 0,
   leftOutImagePositions: [],
@@ -188,7 +190,7 @@ describe("the Isian AI dialog", () => {
     openDialog();
 
     expect(alsoReadLine()).toBe(
-      "Ikut dibaca: gambar poster yang sudah diunggah, buku panduan panduan.pdf, dan Situs penyelenggara.",
+      "Ikut dibaca: gambar poster yang sudah diunggah, dokumen lomba panduan.pdf, dan Situs penyelenggara.",
     );
   });
 
@@ -233,6 +235,50 @@ describe("the Isian AI dialog", () => {
       'Pendaftaran lewat postingan ini. Isi "Tautan postingan sumber" lalu baca lagi, atau isi sendiri tautan pendaftarannya.',
     );
     expect(line.className).toBe("form-help");
+  });
+
+  it("opens the panel for a reading that brings only what could not be filled in", async () => {
+    const notFilledIn = [{ field: "locationCity", value: "Jakarta", cabangTitle: null }];
+    answerByUrl({
+      [READING_URL]: () => jsonResponse(200, readingResultOf({ proposal: {}, notFilledIn })),
+    });
+    renderForm({});
+
+    startReading();
+    const panel = await readingPanel();
+
+    expect(within(panel).getByText("Tidak bisa diisi otomatis")).toBeTruthy();
+    expect(within(panel).getByText("Tempat: Jakarta")).toBeTruthy();
+  });
+
+  it("keeps the event dates of a cabang that Pakai takes over from a reading", async () => {
+    const answer = {
+      competition_name: "Lomba Desain",
+      cabang: [
+        {
+          competition_title: "Satu",
+          registration_close: { day: 20, month: 1, year: 2027 },
+          fee_state: "free",
+          fee_waves: [],
+        },
+      ],
+    };
+    const proposal = buildProposal(answer, { year: 2026, month: 12 });
+    answerByUrl({ [READING_URL]: () => jsonResponse(200, readingResultOf({ proposal })) });
+    const held = {
+      ...emptyRepostCabang("Satu"),
+      eventStartDate: "2027-02-10",
+      eventEndDate: "2027-02-12",
+    };
+    renderForm({ values: { categories: [held] } });
+
+    startReading();
+    const panel = await readingPanel();
+    fireEvent.click(within(panel).getByRole("checkbox", { name: "Detail lomba" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+
+    expect(screen.getByDisplayValue("2027-01-20")).toBeTruthy();
+    expect(screen.getByText("Pelaksanaan: 10 Februari 2027 sampai 12 Februari 2027")).toBeTruthy();
   });
 
   it("sends the caption alone when there is no file and the website is blank", async () => {
@@ -496,21 +542,21 @@ describe("the guidebook files of the list", () => {
   });
 
   it.each<[string, string[], string]>([
-    ["one file", ["a.pdf"], "gambar poster yang sudah diunggah dan buku panduan a.pdf"],
+    ["one file", ["a.pdf"], "gambar poster yang sudah diunggah dan dokumen lomba a.pdf"],
     [
       "two files",
       ["a.pdf", "b.pdf"],
-      "gambar poster yang sudah diunggah, buku panduan a.pdf, dan buku panduan b.pdf",
+      "gambar poster yang sudah diunggah, dokumen lomba a.pdf, dan dokumen lomba b.pdf",
     ],
     [
       "three files",
       ["a.pdf", "b.pdf", "c.pdf"],
-      "gambar poster yang sudah diunggah, buku panduan a.pdf, buku panduan b.pdf, dan buku panduan c.pdf",
+      "gambar poster yang sudah diunggah, dokumen lomba a.pdf, dokumen lomba b.pdf, dan dokumen lomba c.pdf",
     ],
     [
       "four files",
       ["a.pdf", "b.pdf", "c.pdf", "d.pdf"],
-      "gambar poster yang sudah diunggah dan 4 buku panduan",
+      "gambar poster yang sudah diunggah dan 4 dokumen lomba",
     ],
   ])("names what else is read with %s", (_name, fileNames, list) => {
     renderForm({ values: listOfFiles(fileNames) });
@@ -531,9 +577,9 @@ describe("the guidebook files of the list", () => {
     startReading();
     const panel = await readingPanel();
 
-    const line = within(panel).getByText(/^Buku panduan yang tidak terbaca:/);
+    const line = within(panel).getByText(/^Dokumen lomba yang tidak terbaca:/);
     expect(line.textContent).toBe(
-      "Buku panduan yang tidak terbaca: Debat dan esai.pdf. Isi datanya sendiri.",
+      "Dokumen lomba yang tidak terbaca: Debat dan esai.pdf. Isi datanya sendiri.",
     );
     expect(line.className).toBe("form-help");
   });
@@ -545,7 +591,7 @@ describe("the guidebook files of the list", () => {
 
     startReading();
 
-    const notice = `${NOTHING_FOUND} Buku panduan yang tidak terbaca: esai.pdf. Isi datanya sendiri.`;
+    const notice = `${NOTHING_FOUND} Dokumen lomba yang tidak terbaca: esai.pdf. Isi datanya sendiri.`;
     expect(await screen.findByText(notice)).toBeTruthy();
   });
 
@@ -567,7 +613,7 @@ describe("the guidebook files of the list", () => {
 
     startReading();
 
-    const notice = `${NOTHING_FOUND} Buku panduan yang tidak terbaca: Debat. Isi datanya sendiri. Situs tidak terbaca: halaman tidak bisa dibuka.`;
+    const notice = `${NOTHING_FOUND} Dokumen lomba yang tidak terbaca: Debat. Isi datanya sendiri. Situs tidak terbaca: halaman tidak bisa dibuka.`;
     expect(await screen.findByText(notice)).toBeTruthy();
   });
 

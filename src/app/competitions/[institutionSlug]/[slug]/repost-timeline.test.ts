@@ -130,7 +130,7 @@ describe("the timeline of a repost", () => {
     });
   });
 
-  it("marks the close while the latest one is ahead and the result as late", () => {
+  it("marks the close while the latest one is ahead and never the result as late", () => {
     // NOW is 07.00 WIB on 1 June.
     const passed = { ...NO_DATES, registrationEndAt: new Date("2099-06-01T06:00:00+07:00") };
     const ahead = { ...NO_DATES, registrationEndAt: endOf("2099-06-01") };
@@ -140,7 +140,7 @@ describe("the timeline of a repost", () => {
     expect(nodeOf([passed, ahead], "registration-close", "cancelled")?.isKeyDate).toBe(false);
 
     const announced = [{ ...NO_DATES, resultAnnouncementAt: startOf("2099-05-01") }];
-    expect(nodeOf(announced, "results", "results_overdue")?.isLate).toBe(true);
+    expect(nodeOf(announced, "results", "results_overdue")?.isLate).toBe(false);
     expect(nodeOf(announced, "results", "awaiting_results")?.isLate).toBe(false);
   });
 

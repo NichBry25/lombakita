@@ -59,6 +59,8 @@ const CONTACT_REQUEST: TakedownQueueRequest = {
         description: "Deskripsi esai lama.",
         registrationUrl: "https://lomba.test/esai",
         registrationInstructions: null,
+        locationCity: null,
+        feeWaveNames: [],
         prizes: [
           { title: "Juara 1", description: "Piala dan sertifikat" },
           { title: "Juara 2", description: "Sertifikat" },
@@ -70,6 +72,8 @@ const CONTACT_REQUEST: TakedownQueueRequest = {
         description: null,
         registrationUrl: "https://lomba.test/poster",
         registrationInstructions: null,
+        locationCity: null,
+        feeWaveNames: [],
         prizes: [],
       },
     ],
@@ -86,6 +90,7 @@ const CONTACT_REQUEST: TakedownQueueRequest = {
       },
       { name: "Panduan poster", url: "https://lomba.test/panduan-poster", file: null },
     ],
+    stages: [],
   },
 };
 
@@ -338,13 +343,13 @@ describe("what each action posts", () => {
       within(cardOf("Lomba Kontak Uji")).getByRole("button", { name: "Hapus kontak" }),
     );
     const dialog = screen.getByRole("dialog");
-    const name = within(dialog).getByLabelText("Nama buku panduan 1");
+    const name = within(dialog).getByLabelText("Nama dokumen lomba 1");
     fireEvent.change(name, { target: { value: "Unduh di kampus.ac.id/panduan" } });
     typeNote(dialog, NOTE_TYPED);
     fireEvent.click(within(dialog).getByRole("button", { name: "Hapus kontak" }));
 
     expect(
-      await within(dialog).findByText("Nama buku panduan tidak boleh berisi tautan."),
+      await within(dialog).findByText("Nama dokumen lomba tidak boleh berisi tautan."),
     ).toBeTruthy();
     expect(name.getAttribute("aria-invalid")).toBe("true");
     expect(posts()).toHaveLength(0);
@@ -360,7 +365,7 @@ describe("what each action posts", () => {
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Hapus gambar 2" }));
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Hapus tautan Panduan poster" }));
     fireEvent.click(
-      within(dialog).getByRole("checkbox", { name: "Hapus berkas buku panduan: Panduan esai" }),
+      within(dialog).getByRole("checkbox", { name: "Hapus berkas dokumen lomba: Panduan esai" }),
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "Hapus hadiah 2: Cabang Esai" }));
     fireEvent.change(within(dialog).getByLabelText("Deskripsi cabang: Cabang Poster"), {
@@ -424,6 +429,74 @@ describe("what each action posts", () => {
     expect(within(dialog).getByLabelText("Deskripsi cabang: Cabang Poster")).toBeTruthy();
     expect(within(dialog).queryByLabelText("Deskripsi singkat")).toBeNull();
     expect(within(dialog).queryByLabelText("Deskripsi lomba")).toBeNull();
+  });
+
+  it("posts Hapus kontak with the place, price names and stages staff changed", async () => {
+    const onlyCategory = {
+      ...CONTACT_REQUEST.repostContent!.categories[0]!,
+      locationCity: "Gedung Lama, Bandung",
+      feeWaveNames: ["Early Bird", ""],
+    };
+    const STAGED_REQUEST: TakedownQueueRequest = {
+      ...CONTACT_REQUEST,
+      id: "req_staged",
+      competitionId: "comp_staged",
+      title: "Lomba Jadwal Uji",
+      repostContent: {
+        ...CONTACT_REQUEST.repostContent!,
+        categories: [onlyCategory],
+        stages: [
+          { title: "Final ", startDate: "2027-12-10", endDate: "2027-12-12" },
+          { title: "Technical meeting", startDate: "2027-12-01", endDate: null },
+          { title: "Pengumuman finalis", startDate: "2027-12-05", endDate: null },
+        ],
+      },
+    };
+    await showQueue({ ...FULL_QUEUE, requests: [STAGED_REQUEST] });
+
+    fireEvent.click(
+      within(cardOf("Lomba Jadwal Uji")).getByRole("button", { name: "Hapus kontak" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Tempat"), {
+      target: { value: "Gedung Baru, Bandung" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Nama harga 2"), {
+      target: { value: "Normal" },
+    });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Hapus jadwal 1" }));
+    fireEvent.change(within(dialog).getByLabelText("Nama jadwal 2"), {
+      target: { value: "Pertemuan teknis" },
+    });
+    typeNote(dialog, NOTE_TYPED);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus kontak" }));
+
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]?.body).toMatchObject({
+      categories: {
+        category_1: {
+          locationCity: "Gedung Baru, Bandung",
+          feeWaveNames: ["Early Bird", "Normal"],
+        },
+      },
+      stages: [
+        {
+          position: 0,
+          storedTitle: "Final ",
+          storedStartDate: "2027-12-10",
+          storedEndDate: "2027-12-12",
+          remove: true,
+        },
+        {
+          position: 1,
+          storedTitle: "Technical meeting",
+          storedStartDate: "2027-12-01",
+          storedEndDate: null,
+          title: "Pertemuan teknis",
+        },
+      ],
+    });
+    expect((posts()[0]?.body as { stages: unknown[] }).stages).toHaveLength(2);
   });
 
   it("posts Hapus kontak with no description when staff changed none", async () => {

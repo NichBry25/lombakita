@@ -6,6 +6,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { selectImages } from "@/server/competitions/competition-image-service";
 import { getDb, type Database } from "@/server/db/client";
 import { withCabangDescriptionsCut } from "@/server/instagram-worker/instagram-cabang-description";
+import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
 import { findGuidebookFileKey } from "@/server/reposts/repost-guidebook-store";
 import {
@@ -32,6 +33,13 @@ import {
   type ReadingImages,
 } from "@/server/reposts/repost-reading-images";
 import {
+  notFilledInOf,
+  readingLeftOutOf,
+  stagesWithYearToCheckOf,
+  type NotFilledIn,
+  type StageWithYearToCheck,
+} from "@/server/reposts/repost-reading-left-out";
+import {
   logReading,
   logWorkerReading,
   outcomeOfReading,
@@ -52,12 +60,15 @@ import {
   type ReadingCheck,
   type ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
-import { calendarMonthInWib, type CalendarMonth } from "@/server/reposts/repost-reading-proposal";
+import {
+  calendarMonthInWib,
+  cutToWholeCharacters,
+  type CalendarMonth,
+} from "@/server/reposts/repost-reading-proposal";
 import { withRegistrationWays } from "@/server/reposts/repost-registration-way";
 import {
   buildReadingParams,
   buildWorkerReadingParams,
-  cutToWholeCharacters,
   type ReadingBody,
   type ReadingDocument,
   type ReadingGuidebookFile,
@@ -94,6 +105,10 @@ export type UnreadGuidebook = { position: number; title: string };
 export type RepostReadingResult = {
   proposal: RepostInput;
   checks: ReadingCheck[];
+  // Stages, prices and places the source gives and the proposal cannot hold.
+  notFilledIn: NotFilledIn[];
+  // Stages of the proposal, filled in, whose year the source does not print and staff are to check.
+  stagesWithYearToCheck: StageWithYearToCheck[];
   imageCutOff: boolean;
   imagesSent: number;
   // Stored positions of the images that were not sent.
@@ -320,7 +335,7 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
 
   const params = buildReadingParams(readingInputsOf(caption, material));
   const parsedAnswer = await askReader(params, usage);
-  const answer = withCabangDescriptionsCut(parsedAnswer);
+  const answer = withCabangDescriptionsCut(withStorableTexts(parsedAnswer));
   const guidebookFileIds = guidebooks.map((guidebook) => guidebook.fileId);
   const sentSources = sentSourcesOf(caption, material);
   const yearReference = calendarMonthInWib(now);
@@ -333,9 +348,12 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   );
   const registration = { sourcePostUrl: run.sourcePostUrl, yearReference };
   const { reading, sourcePostNeeded } = withRegistrationWays(checked, answer, registration);
+  const leftOut = readingLeftOutOf(answer, yearReference, checked);
   return {
     proposal: reading.proposal,
     checks: reading.checks,
+    notFilledIn: notFilledInOf(leftOut, reading.proposal.categories ?? []),
+    stagesWithYearToCheck: stagesWithYearToCheckOf(leftOut),
     imageCutOff: reading.imageCutOff,
     imagesSent: images.blocks.length,
     leftOutImagePositions: images.leftOutPositions,
@@ -458,6 +476,18 @@ export class ReadingCapReached extends Error {
 
 const NO_WEBSITE_PAGE: WebsiteReading = { text: "", websiteRead: false, websiteSkipReason: null };
 
+// A NUL, and half of a character that takes two, which no database stores.
+const UNSTORABLE_CHARACTERS = /[\u0000\p{Surrogate}]/gu;
+
+const spaceForUnstorable = (_key: string, value: unknown): unknown =>
+  typeof value === "string" ? value.replace(UNSTORABLE_CHARACTERS, " ") : value;
+
+/** The answer with a space in every text for each character no database stores. */
+export const withStorableTexts = (answer: unknown): unknown => {
+  if (!isBody(answer)) return answer;
+  return JSON.parse(JSON.stringify(answer), spaceForUnstorable) as unknown;
+};
+
 const readPromoPost = async (
   input: PromoPostReadingInput,
   yearReference: CalendarMonth,
@@ -485,7 +515,7 @@ const readPromoPost = async (
   usage.inputTokens = message.usage.input_tokens;
   usage.outputTokens = message.usage.output_tokens;
   const parsedAnswer = readAnswerJson(message);
-  const answer = withCabangDescriptionsCut(parsedAnswer);
+  const answer = withCabangDescriptionsCut(withStorableTexts(parsedAnswer));
 
   const material: ReadingMaterial = {
     documents: [],
