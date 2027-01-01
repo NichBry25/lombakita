@@ -584,7 +584,7 @@ describe("deploy.yml wiring", () => {
 
     it.each([
       "run: npm install --global vercel@62.2.0",
-      "run: npm install --global @railway/cli",
+      "run: npm install --global @railway/cli@5.91.2",
       "run: vercel pull --yes --environment=preview",
       "run: npm ci",
       "# run: npm i -g vercel",
