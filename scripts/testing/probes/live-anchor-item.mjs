@@ -32,13 +32,24 @@
 import { readFileSync } from "node:fs";
 
 const OPEN_SECTION = /^###\s+Open\b/;
-const ANY_SECTION = /^###\s/;
+const ANY_SECTION = /^###?\s/;
 const ITEM_HEAD = /^- \*\*([A-Za-z0-9][A-Za-z0-9._-]*)\s+\[/;
 const DISCHARGE_MARK = /·\s*DISCHARGED/;
-const WITHDRAWAL_MARK = /·\s*WITHDRAWN/;
-const CANONICAL_ANCHOR = /→\s*(?:Step\s+[\d.]+\s+Block\s+[A-Z]\d*\b|Phase\s+8\s+[\p{L}\p{N}])/u;
+const WITHDRAWAL_MARK = /·\s*\*{0,2}\s*WITHDRAWN/;
+const ANCHORED_HEAD =
+  /^- \*\*(?<id>[A-Za-z0-9][A-Za-z0-9._-]*)(?:\s*\[[^\]]*\])?(?:\*\*)?\s*(?<anchor>→.*)/;
+const CANONICAL_ANCHOR = /^→\s*(?:Step\s+[\d.]+\s+Block\s+[A-Z]\d*\b|Phase\s+8\s+[\p{L}\p{N}])/u;
 
 const countOccurrences = (text, needle) => text.split(needle).length - 1;
+
+/** The head line's id when the arrow right after its severity opens a counted anchor, else null. */
+const countedAnchorId = (headText) => {
+  const head = ANCHORED_HEAD.exec(headText);
+  if (head === null) return null;
+
+  const anchor = head.groups.anchor.replaceAll("**", "");
+  return CANONICAL_ANCHOR.test(anchor) ? head.groups.id : null;
+};
 
 /**
  * The first `count` items under `### Open` satisfying every property above, each with its own id,
@@ -84,7 +95,8 @@ export const liveAnchorItems = (registerPath, count) => {
     }
 
     const anchored = line.slice(0, closing);
-    if (!CANONICAL_ANCHOR.test(anchored)) {
+    const id = countedAnchorId(anchored);
+    if (id === null) {
       fellTo["anchor names no step and a block"] += 1;
       continue;
     }
@@ -94,7 +106,6 @@ export const liveAnchorItems = (registerPath, count) => {
       continue;
     }
 
-    const id = ITEM_HEAD.exec(line)[1];
     if (found.has(id)) {
       fellTo["id is already among those found"] += 1;
       continue;

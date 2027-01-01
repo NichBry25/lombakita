@@ -53,6 +53,41 @@ describe("liveAnchorItems", () => {
     expect(items.map((item) => item.id)).toEqual(["ITEM-4", "ITEM-5"]);
   });
 
+  it("passes over an item in a `## ` block that follows `### Open`, until `### Open` again", () => {
+    const register = registerHolding("section-end", [
+      "## A later block",
+      usable("ITEM-1"),
+      "### Open",
+      usable("ITEM-2"),
+    ]);
+
+    const items = liveAnchorItems(register, 1);
+
+    expect(items.map((item) => item.id)).toEqual(["ITEM-2"]);
+  });
+
+  it("passes over an item whose withdrawal mark is bold", () => {
+    const register = registerHolding("bold-withdrawal", [
+      "- **ITEM-1 [LOW] → Step 1.1 Block A. · **WITHDRAWN 2000-01-01.** A made-up item.",
+      usable("ITEM-2"),
+    ]);
+
+    const items = liveAnchorItems(register, 1);
+
+    expect(items.map((item) => item.id)).toEqual(["ITEM-2"]);
+  });
+
+  it("passes over an item whose arrow stands in its title and not after the severity", () => {
+    const register = registerHolding("arrow-in-title", [
+      "- **ITEM-1 [LOW] A title → Step 1.1 Block A.** A made-up item.",
+      usable("ITEM-2"),
+    ]);
+
+    const items = liveAnchorItems(register, 1);
+
+    expect(items.map((item) => item.id)).toEqual(["ITEM-2"]);
+  });
+
   it("refuses, naming the count needed and the count found, when there are too few", () => {
     const register = registerHolding("too-few", [usable("ITEM-1"), usable("ITEM-2")]);
 
