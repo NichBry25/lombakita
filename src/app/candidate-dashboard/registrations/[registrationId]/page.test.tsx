@@ -849,7 +849,7 @@ describe("the registration-detail page in English", () => {
 
     expect(warnings).toContain("Under review");
     expect(warnings).toContain(
-      "Lombakita staff are checking this competition. New registrations are closed for now. Do not transfer money until the check is finished.",
+      "Lombakita staff are checking this competition. New registrations are closed for now. We recommend that you do not transfer until the check is finished.",
     );
   });
 

@@ -99,7 +99,7 @@ describe("processCompetitionFreezeNoticeJob", () => {
         payload: { kind: "frozen", audience: "participants" },
         audience: "participants",
         title: "Lomba sedang diperiksa",
-        body: `"${TITLE}" sedang diperiksa staf Lombakita. Jangan transfer dulu. Pendaftaran Anda tetap tersimpan.`,
+        body: `"${TITLE}" sedang diperiksa staf Lombakita. Disarankan untuk tidak transfer terlebih dahulu. Pendaftaran Anda tetap tersimpan.`,
       },
       {
         payload: {

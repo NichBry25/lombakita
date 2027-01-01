@@ -848,7 +848,7 @@ const describedTextOf = (button: HTMLElement): string | null => {
 
 describe("what staff read before they suspend or restore an institution", () => {
   const SUSPEND_LINE =
-    "Semua lomba institusi ini yang masih berjalan ikut dibekukan. Peserta diminta untuk tidak transfer dulu.";
+    "Semua lomba institusi ini yang masih berjalan ikut dibekukan. Peserta disarankan untuk tidak transfer terlebih dahulu.";
   const RESTORE_LINE = "Lomba yang dibekukan tetap beku sampai staf membukanya satu per satu.";
 
   const openInstitution = async (institution: ConsoleInstitution) => {
