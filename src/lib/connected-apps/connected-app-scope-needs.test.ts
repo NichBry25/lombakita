@@ -23,6 +23,7 @@ describe("adding the permissions that are needed", () => {
       ["competitions_view", "competitions_draft", "repost_details"],
     ],
     ["the candidate view alone", ["candidate_view"], ["candidate_view"]],
+    ["the save permission alone", ["candidate_saves"], ["candidate_saves"]],
     [
       "the candidate view with the draft alone",
       ["competitions_draft", "candidate_view"],
@@ -47,6 +48,7 @@ describe("dropping the permissions left without what they need", () => {
       ["competitions_draft", "repost_details", "competitions_view"],
     ],
     ["the candidate view alone", ["candidate_view"], ["candidate_view"]],
+    ["the save permission alone", ["candidate_saves"], ["candidate_saves"]],
     [
       "the candidate view with the draft alone",
       ["competitions_draft", "candidate_view"],
@@ -64,6 +66,7 @@ describe("the permissions of an organizer", () => {
     ["competitions_view", true],
     ["competitions_draft", true],
     ["candidate_view", false],
+    ["candidate_saves", false],
   ])("answers for %s: %s", (scope, isOrganizers) => {
     expect(isOrganizerScope(scope)).toBe(isOrganizers);
   });

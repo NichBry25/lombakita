@@ -68,7 +68,11 @@ describe("the answers of a request that fails a check", () => {
     ["the plain method", paramsWith({ code_challenge_method: "plain" }), "invalid_request"],
     ["another resource", paramsWith({ resource: "https://evil.example/mcp" }), "invalid_target"],
     ["an unknown scope", paramsWith({ scope: "everything" }), "invalid_scope"],
-    ["a permission that is not offered", paramsWith({ scope: "candidate_saves" }), "invalid_scope"],
+    [
+      "an unknown scope beside the save permission",
+      paramsWith({ scope: "candidate_saves write" }),
+      "invalid_scope",
+    ],
     [
       "an unknown scope beside a known one",
       paramsWith({ scope: "repost_details write" }),
@@ -139,6 +143,7 @@ describe("a request that passes", () => {
     ["no scope", paramsWith({ scope: undefined }), EVERY_READING],
     ["an empty scope", paramsWith({ scope: "" }), EVERY_READING],
     ["the candidate view scope", paramsWith({ scope: "candidate_view" }), ["candidate_view"]],
+    ["the save scope", paramsWith({ scope: "candidate_saves" }), ["candidate_saves"]],
     ["a repeated scope", paramsWith({ scope: "repost_details repost_details" }), REPOSTS],
     [
       "the organizer scope alone",

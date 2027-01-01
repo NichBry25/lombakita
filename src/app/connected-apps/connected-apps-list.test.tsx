@@ -145,6 +145,19 @@ describe("a connected app in the list", () => {
     },
   );
 
+  it.each([
+    [
+      "id" as const,
+      "menyimpan lomba ke daftar lomba tersimpan Anda dan menghapusnya dari daftar itu",
+    ],
+    ["en" as const, "save competitions to your list of saved competitions and remove them from it"],
+  ])("shows the save permission in %s as its own line", (language, words) => {
+    renderList([{ ...APP, scopes: ["candidate_saves"] }], language);
+
+    const lines = [...document.querySelectorAll(".consent-list li")];
+    expect(lines.map((row) => row.textContent)).toEqual([words]);
+  });
+
   it("says nothing about owners for a connection that reads reposts only", () => {
     renderList([APP]);
 

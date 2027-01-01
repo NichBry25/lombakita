@@ -37,6 +37,7 @@ type InboxWords = {
     cancelButton: string;
     invitationConfirm: ConfirmWords;
     registeredTeamAcceptBody: string;
+    formingTeamAcceptBody: string;
     captainOfferConfirm: ConfirmWords;
     invitationDone: AnswerSentences;
     teamAcceptDone: Record<"registered" | "notRegistered", string>;
@@ -100,7 +101,9 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
         },
       },
       registeredTeamAcceptBody:
-        "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim.",
+        "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim. Penyelenggara menerima nama, username, dan email Anda, serta karya dan berkas yang Anda kirim.",
+      formingTeamAcceptBody:
+        "Anda akan bergabung sesuai undangan ini. Saat kapten mendaftarkan tim, penyelenggara menerima nama, username, dan email Anda, serta karya dan berkas yang Anda kirim. Jika Anda mengirim bukti transfer, penyelenggara juga menerima nama lengkap Anda.",
       captainOfferConfirm: {
         accept: {
           title: "Terima peran kapten?",
@@ -189,7 +192,9 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
         },
       },
       registeredTeamAcceptBody:
-        "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away.",
+        "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away. The organizer receives your name, username and email, and the submission and files you send.",
+      formingTeamAcceptBody:
+        "You will join as described in this invitation. When the captain registers the team, the organizer receives your name, username and email, and the submission and files you send. If you send a proof of transfer, the organizer also receives your full name.",
       captainOfferConfirm: {
         accept: {
           title: "Accept the captain role?",
