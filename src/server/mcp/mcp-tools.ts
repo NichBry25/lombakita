@@ -20,6 +20,7 @@ import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
 import { saveCompetitionTool } from "@/server/mcp/save-competition-tool";
 import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
 import { setDraftCabangTool } from "@/server/mcp/set-draft-cabang-tool";
+import { showRepostPosterTool } from "@/server/mcp/show-repost-poster-tool";
 import { TIME_RULE } from "@/server/mcp/time-rule";
 import type { ToolError } from "@/server/mcp/tool-error";
 import { unsaveCompetitionTool } from "@/server/mcp/unsave-competition-tool";
@@ -57,6 +58,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   searchCompetitionsTool,
   readCompetitionTool,
   readRepostDetailsTool,
+  showRepostPosterTool,
   listMyCompetitionsTool,
   readMyCompetitionTool,
   listParticipantsTool,
