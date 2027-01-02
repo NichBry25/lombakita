@@ -50,6 +50,7 @@ import {
 } from "./deletion-census";
 import { renderEnumeration } from "./emit-deletion-enumeration";
 import {
+  CONNECTED_APP_POSTERS_LIMIT,
   CONNECTED_APP_WRITE_LIMIT,
   ORGANIZATION_EMAIL_DOMAIN_TRY_LIMIT,
 } from "@/server/auth/rate-limit-constants";
@@ -737,6 +738,14 @@ describe("the stores outside Postgres", () => {
 
     expect(entry.address).toContain(CONNECTED_APP_WRITE_LIMIT.keyPrefix);
     expect(entry.reason).toContain("rl:connected-app-person:, rl:connected-app-write:");
+  });
+
+  it("names the poster counter among the keys by user id", () => {
+    const entry = EXTERNAL_STORES.find((store) => store.store === "Redis rate-limit counters");
+    if (!entry) throw new Error("The Redis rate-limit entry is missing");
+
+    expect(entry.address).toContain(CONNECTED_APP_POSTERS_LIMIT.keyPrefix);
+    expect(entry.reason).toContain("rl:connected-app-posters:, rl:connected-app-person:");
   });
 
   it("names every rate-limit key prefix written under src in the Redis rate-limit entry", () => {
