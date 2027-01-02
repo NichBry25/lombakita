@@ -436,8 +436,8 @@ describe("the reading request and its instruction", () => {
       "Give each cabang its own registration_link, registration_ways, registration_instructions, location_type, city and dates, also when the post states one of them once for the whole competition: then write the same value in every cabang it holds for.",
       "Give prizes as one row for each rank or group the post names, in the order of the post: title is the rank or group as the post names it, for example Juara 1, Juara Harapan or Juara Favorit, and text is what it receives, as the post states it, with an amount of money written as the post prints it, for example Rp 1.000.000.",
       "Write what every participant receives as a row of its own with the title Semua peserta.",
-      "Never write a link or a phone number in a row, keep every title and every text under 300 characters, and give at most 10 rows.",
-      "Write description in your own plain sentences, in the language of the post: first what the lomba is, then the useful information of the post that no other field of this answer holds, such as what the work must be, how the work is submitted, and what winners or every participant receive when no field holds it. How to register stands in registration_instructions and not in description. Never repeat in description a value that another field of this answer holds, never copy a sentence of the caption, use no emoji and no list marks, and keep description under 2000 characters, the most useful first. Quote a theme only when the post labels it as the theme. Leave description empty when the post states neither.",
+      "Never write a link or a phone number in a row, keep every title and every text under 300 characters, and give at most 20 rows.",
+      "Write description in your own plain sentences, in the language of the post: first what the lomba is, then the useful information of the post that no other field of this answer holds, such as what the work must be, how the work is submitted, and what winners or every participant receive when no field holds it. How to register stands in registration_instructions and not in description. Never repeat in description a value that another field of this answer holds, except the levels, classes and ages of participants, never copy a sentence of the caption, use no emoji and no list marks, and keep description under 2000 characters, the most useful first. Quote a theme only when the post labels it as the theme. Leave description empty when the post states neither.",
       "Also list every field where the sources state different values, naming each source and its value.",
       "Give organizer_instagram_handle as the username of the organiser's own Instagram account when the post prints it, without the @, and leave it empty when the post prints none.",
     ];
@@ -468,6 +468,17 @@ describe("the reading request and its instruction", () => {
     for (const text of replaced) {
       expect(READING_INSTRUCTION).not.toContain(text);
     }
+  });
+
+  it("the reading instruction keeps participant levels in description and asks for 20 prize rows", () => {
+    expect(READING_INSTRUCTION).toContain(
+      "Never repeat in description a value that another field of this answer holds, except the levels, classes and ages of participants",
+    );
+    expect(READING_INSTRUCTION).toContain("give at most 20 rows");
+    expect(READING_INSTRUCTION).not.toContain(
+      "a value that another field of this answer holds, never copy",
+    );
+    expect(READING_INSTRUCTION).not.toContain("give at most 10 rows");
   });
 });
 
@@ -676,7 +687,7 @@ describe("the text a form and a hosted lomba send", () => {
     [
       "a form",
       buildReadingParams,
-      "4ff67b917faf8a96bcc5c8624f871df33ba66f75b178cc654517c12ba0775e74",
+      "581b48d3f8fe2da0392f7cf62e18f450796b8d180ec7affec0744b9e5477c122",
     ],
     [
       "a hosted lomba",

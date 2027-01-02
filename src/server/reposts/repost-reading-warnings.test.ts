@@ -38,10 +38,10 @@ describe("pricesOverSince", () => {
     expect(pricesOverSince(pricedUntil("2027-01-01", "2026-12-20"), NOW)).toBe("2027-01-01");
   });
 
-  it("gives the day for a cabang without a close", () => {
+  it("gives nothing for a cabang without a close", () => {
     const withoutClose = { ...pricedUntil("2027-01-01"), registrationEnd: null };
 
-    expect(pricesOverSince(withoutClose, NOW)).toBe("2027-01-01");
+    expect(pricesOverSince(withoutClose, NOW)).toBeNull();
   });
 
   it("gives nothing when the last day of a price is today", () => {
@@ -121,6 +121,27 @@ describe("ranksNotInPrizes", () => {
     "Temukan lagu favorit kamu",
   ])("reads no rank in a sentence: %s", (caption) => {
     expect(ranksOf(caption)).toEqual([]);
+  });
+
+  it.each([
+    ["𝐉𝐮𝐚𝐫𝐚 𝐅𝐚𝐯𝐨𝐫𝐢𝐭", "Juara Favorit"],
+    ["𝐉𝐮𝐚𝐫𝐚 𝐇𝐚𝐫𝐚𝐩𝐚𝐧 𝟏", "Juara Harapan"],
+  ])("gives a rank in decorated letters as plain text: %s", (caption, rank) => {
+    expect(ranksOf(caption)).toEqual([rank]);
+  });
+
+  it.each(["Generasi Harapan 2045", "harapan satu-satunya"])(
+    "reads no rank in a year or a doubled word: %s",
+    (caption) => {
+      expect(ranksOf(caption)).toEqual([]);
+    },
+  );
+
+  it("counts Terfavorit as the Favorit group", () => {
+    const named = { title: "Apresiasi", description: "untuk karya favorit" };
+
+    expect(ranksOf("Juara Terfavorit")).toEqual(["Juara Terfavorit"]);
+    expect(ranksOf("Juara Terfavorit", named)).toEqual([]);
   });
 
   it("gives both groups, each once", () => {

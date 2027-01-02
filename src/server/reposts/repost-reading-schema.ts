@@ -299,15 +299,16 @@ export const READING_INSTRUCTION =
   "prints, and the title Hadiah when the post states a prize and names no rank or group for it. " +
   "Give each cabang the prizes that hold for it, also when the post states them once for the " +
   "whole competition. Never write a link or a phone number in a row, keep every title and every " +
-  "text under 300 characters, and give at most 10 rows. Leave prizes empty when the post states " +
+  "text under 300 characters, and give at most 20 rows. Leave prizes empty when the post states " +
   "none. " +
   "Write description in your own plain sentences, in the language of the post: first what the " +
   "lomba is, then the useful information of the post that no other field of this answer holds, " +
   "such as what the work must be, how the work is submitted, and what winners or every " +
   "participant receive when no field holds it. How to register stands in " +
-  "registration_instructions and not in description. Never repeat in description a value that another " +
-  "field of this answer holds, never copy a sentence of the caption, use no emoji and no list " +
-  "marks, and keep description under 2000 characters, the most useful first. Quote a theme only " +
+  "registration_instructions and not in description. Never repeat in description a value that " +
+  "another field of this answer holds, except the levels, classes and ages of participants, never " +
+  "copy a sentence of the caption, use no emoji and no list marks, and keep description under " +
+  "2000 characters, the most useful first. Quote a theme only " +
   "when the post labels it as the theme. Leave description empty when the post states neither. " +
   "Choose topics only from the allowed list. " +
   "Also list every field where the sources state different values, naming each source and its " +

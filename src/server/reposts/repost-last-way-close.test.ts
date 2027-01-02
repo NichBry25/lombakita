@@ -61,6 +61,41 @@ it("keeps a cabang without a close", () => {
   expect(closedCabangOf(overrides)).toEqual(cabangOf(overrides));
 });
 
+const withoutYear = (day: number, month: number) => ({ day, month, year: 0 });
+
+it("moves nothing for a price day without a year that belongs before the close", () => {
+  const overrides = {
+    registration_close: withoutYear(5, 1),
+    fee_waves: [
+      { name: "Gratis", amount_idr: 0, until: withoutYear(28, 12) },
+      { name: "VIP", amount_idr: 25_000, until: withoutYear(5, 1) },
+    ],
+  };
+
+  expect(closedCabangOf(overrides)).toEqual(cabangOf(overrides));
+});
+
+it("still moves the close for a day without a year that is nearer after it", () => {
+  const overrides = {
+    registration_close: withoutYear(1, 1),
+    fee_waves: [
+      { name: "Gratis", amount_idr: 0, until: withoutYear(1, 1) },
+      { name: "VIP", amount_idr: 25_000, until: withoutYear(2, 1) },
+    ],
+  };
+
+  expect(closedCabangOf(overrides)).toMatchObject({
+    registration_close: withoutYear(2, 1),
+    registration_close_time: "",
+  });
+});
+
+it("keeps the close when every price is free", () => {
+  const feeWaves = [freeUntil(1), freeUntil(2)];
+
+  expect(closedCabangOf({ fee_waves: feeWaves })).toEqual(cabangOf({ fee_waves: feeWaves }));
+});
+
 it("does not change the answer it was given", () => {
   const answer = { cabang: [cabangOf({})] };
 

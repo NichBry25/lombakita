@@ -644,6 +644,45 @@ describeDb("the manual reading route (real database)", () => {
     });
   });
 
+  it("the form is not told that prices have ended when the sources differ on the close", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await draftToRead(tx, { poster: true });
+      const close = { day: 20, month: 3, year: 2027 };
+      const early = priceUntil("Early Bird", 50_000, 1, 2027);
+      const normal = priceUntil("Normal", 75_000, 2, 2027);
+      const differ =
+        "differ | registration_close | Cabang Olimpiade | poster: 2027-03-20 ; caption: 2027-03-25";
+      const cabang = [pricedCabang(close, early, normal)];
+      const answered = answerWith({ cabang, readingChecks: [differ] });
+      state.create.mockResolvedValue(replyWithAnswer(answered));
+      const editor = { userId: state.actorUserId!, role: "candidate" as const };
+      const body = parseReadingBody({ caption: CAPTION });
+      const now = new Date("2027-03-05T03:00:00Z");
+
+      const read = await readRepostForProposal(
+        { kind: "poster", editor },
+        competitionId,
+        body,
+        tx,
+        now,
+      );
+
+      expect(read.pricesOver).toEqual([]);
+      expect(read.proposal.categories?.[0]?.feeWaves).toHaveLength(2);
+      expect(read.checks).toContainEqual({
+        field: "registration_close",
+        cabangIndex: 0,
+        cabangLabel: "Cabang Olimpiade",
+        reason: "sources_differ",
+        candidates: [
+          { source: "poster", value: "2027-03-20" },
+          { source: "caption", value: "2027-03-25" },
+        ],
+        suggestion: null,
+      });
+    });
+  });
+
   it("proposes a space for a NUL and for half of a character of two units", async () => {
     await inRollback(async (tx) => {
       stageAs(await seedUser(tx, "pengunggah"));
