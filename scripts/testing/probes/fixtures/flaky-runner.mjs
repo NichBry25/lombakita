@@ -4,9 +4,9 @@
  *
  * Usage: node flaky-runner.mjs <marker-path> <once|always>
  *
- *   once    — the first run reports vitest's worker-RPC timeout and writes the marker; every run
+ *   once    — the first run reports vitest's worker start timeout and writes the marker; every run
  *             after it reports a named failing case. A caller that retries reaches a measurement.
- *   always  — every run reports the worker-RPC timeout. A caller that retries gets the same crash.
+ *   always  — every run reports the worker start timeout. A caller that retries gets the same crash.
  *
  * Exits 1 in every case, because a worker timeout exits 1 and a failing case exits 1 — the exit code
  * is exactly the signal that cannot tell them apart, which is the whole point.
@@ -24,5 +24,5 @@ if (mode === "once" && existsSync(marker)) {
 }
 
 writeFileSync(marker, "");
-console.error('Error: [vitest-worker]: Timeout calling "fetch" with "["/@vite/env","ssr"]"');
+console.error("Error: [vitest-pool]: Timeout starting forks runner.");
 process.exit(1);

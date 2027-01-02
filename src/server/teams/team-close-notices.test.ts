@@ -14,9 +14,11 @@ vi.mock("@/server/auth/email-verification", () => ({
   resolveBaseUrl: () => "https://lombakita.test",
 }));
 vi.mock("resend", () => ({
-  Resend: vi.fn().mockImplementation(() => ({
-    emails: { send: sendEmailMock },
-  })),
+  Resend: vi.fn().mockImplementation(function () {
+    return {
+      emails: { send: sendEmailMock },
+    };
+  }),
 }));
 
 import { formatWib } from "@/lib/dates/date-format";

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { GlobalSetupContext } from "vitest/node";
+import type { TestProject } from "vitest/node";
 
 import { acquireSharedDatabaseLock } from "./shared-db-lock";
 import { setup as vitestGlobalSetup } from "./vitest-shared-db-lock";
@@ -404,7 +404,7 @@ describe("the callers of the lock", () => {
     const watchProject = {
       vitest: { config: { watch: true } },
       config: { root: REPOSITORY_ROOT },
-    } as unknown as GlobalSetupContext;
+    } as unknown as TestProject;
 
     try {
       const teardown = await vitestGlobalSetup(watchProject);

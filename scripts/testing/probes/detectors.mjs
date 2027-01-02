@@ -11,11 +11,10 @@
  * ABSENCE of the report a measurement would have printed. This is that shape, generalised so the
  * config gates use it rather than a second version of it.
  *
- * ONE CASE IS NOT A GUARD FAILING AND NOT A GUARD HOLDING: the runner never starting. `vitest`'s
- * orchestrator talks to its own worker over an RPC that times out on a cold Vite transform, which
- * `vitest.config.ts` already documents as the reason `testTimeout` is 15s. It surfaces as an
- * "Unhandled Error", the exit code is 1, and NO case is reported — the same exit code, and the same
- * absence of a named failure, that a mistyped test path produces. Reading it as a verdict in either
+ * ONE CASE IS NOT A GUARD FAILING AND NOT A GUARD HOLDING: the runner never starting. `vitest` can
+ * time out while it starts a worker or waits for one to respond. It surfaces as an "Unhandled
+ * Error", the exit code is 1, and NO case is reported — the same exit code, and the same absence of
+ * a named failure, that a mistyped test path produces. Reading it as a verdict in either
  * direction is the clause-3 failure this file exists to prevent: red would claim a guard was
  * measured, green would claim one held. It is retried ONCE, and a retry that also reports nothing
  * throws exactly as a single crashed run would, so the retry can turn a flake into a measurement and
@@ -45,11 +44,12 @@ const withoutSgr = (text) => text.replace(SGR, "");
 /**
  * Vitest's orchestrator giving up on its own worker, before any case was reported.
  *
- * Narrow on purpose: it names the worker RPC, not "Unhandled Errors" generally. An unhandled
- * rejection raised by the code under test is a real observation about that code and must stay a
- * throw.
+ * Narrow on purpose: it names the two worker timeouts, not "Unhandled Errors" generally. An
+ * unhandled rejection raised by the code under test is a real observation about that code and must
+ * stay a throw.
  */
-const WORKER_NEVER_STARTED = /\[vitest-worker\]: Timeout calling/;
+const WORKER_NEVER_STARTED =
+  /\[vitest-pool\]: Timeout starting|\[vitest-pool-runner\]: Timeout waiting for worker to respond/;
 
 /**
  * A verdict from one run.

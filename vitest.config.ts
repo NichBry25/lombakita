@@ -13,12 +13,12 @@ export default defineConfig({
       // run — had the gate removed and reported a fully skipped suite as a pass. That is the exact
       // failure the gate exists to catch, switched off by the flag that changes the printing.
       //
-      // `configureVitest` is vitest's own extension point on a Vite plugin, declared by vitest in
-      // `vitest/dist/chunks/vite.d.CMLlLIFP.d.ts` as an augmentation of Vite's `Plugin` interface.
-      // It runs after the CLI options have been merged into the resolved config and before the
-      // reporters are created from `vitest.config.reporters` (`cli-api.BkDphVBG.js`: the hooks run
-      // at `_setServer`, then `createReporters(resolved.reporters, this)`), so appending here is
-      // the one position a `--reporter` cannot reach.
+      // `configureVitest` is vitest's own extension point on a Vite plugin, declared by the types of
+      // `vitest/config` as an augmentation of Vite's `Plugin` interface. It runs after the CLI
+      // options have been merged into the resolved config and before the reporters are created from
+      // `vitest.config.reporters` (vitest's `_attachProjectServers` runs the hooks, then calls
+      // `createReporters(resolved.reporters, this)`), so appending here is the one position a
+      // `--reporter` cannot reach.
       name: "required-database-tests-reporter",
       configureVitest({ vitest }) {
         vitest.config.reporters.push([REQUIRED_DATABASE_TESTS_REPORTER, {}]);
@@ -67,6 +67,7 @@ export default defineConfig({
     reporters: ["default"],
     coverage: {
       provider: "v8",
+      include: ["src/**/*.{ts,tsx}"],
       reporter: ["text", "html"],
       reportsDirectory: "./coverage",
     },

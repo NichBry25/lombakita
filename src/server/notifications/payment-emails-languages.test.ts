@@ -21,9 +21,11 @@ vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn(
 // The fee job words the notice of a fee change and is loaded without a database.
 vi.mock("@/server/db/client", () => ({ getDb: vi.fn() }));
 vi.mock("resend", () => ({
-  Resend: vi.fn().mockImplementation(() => ({
-    emails: { send: sendEmailMock },
-  })),
+  Resend: vi.fn().mockImplementation(function () {
+    return {
+      emails: { send: sendEmailMock },
+    };
+  }),
 }));
 
 import type { AppLanguage } from "@/lib/language/app-languages";

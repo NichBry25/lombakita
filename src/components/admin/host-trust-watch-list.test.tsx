@@ -209,10 +209,10 @@ describe("the staff domain watch", () => {
       release = resolve;
     });
     watchResponses = [
-      () => jsonResponse({ watchList: itemsOfPage("Akun"), total: 40 }),
+      () => jsonResponse({ watchList: itemsOfPage("Akun"), total: 60 }),
       async () => {
         await held;
-        return jsonResponse({ watchList: itemsOfPage("Lanjut"), total: 40 });
+        return jsonResponse({ watchList: itemsOfPage("Lanjut"), total: 60 });
       },
     ];
     renderWatchList();
@@ -225,8 +225,8 @@ describe("the staff domain watch", () => {
 
     expect(screen.queryByRole("status", { name: LOADING_LABEL })).toBeNull();
     expect(screen.getByRole("table")).toBeTruthy();
-    expect(screen.getByText("Halaman 2 dari 2")).toBeTruthy();
-    expect(screen.getByText("21–40 dari 40")).toBeTruthy();
+    expect(screen.getByText("Halaman 2 dari 3")).toBeTruthy();
+    expect(screen.getByText("21–40 dari 60")).toBeTruthy();
     expect(screen.getByRole("button", { name: /Selanjutnya/ })).toBe(next);
     expect(document.activeElement).toBe(next);
 

@@ -46,7 +46,7 @@ export const probes = [
         'email: "seed.cand.a@gmail.com",',
       ),
     // Names the case, so a renamed test file cannot report itself as proof.
-    detect: async () => gate(/is reserved or a simulator address, never routable/),
+    detect: async () => gate(/× .*is reserved or a simulator address, never routable/),
   },
   {
     name: "a send-capable program nobody declared is caught",
@@ -65,7 +65,7 @@ export const probes = [
         '    kind: "connector_probe_http",\n    to: DELIVERED_SIMULATOR_RECIPIENT,',
         '    kind: "connector_probe_http",\n    to: "probe.victim@gmail.com",',
       ),
-    detect: async () => gate(/declares every address-bearing file that can actually send/),
+    detect: async () => gate(/× .*declares every address-bearing file that can actually send/),
   },
   // The directory deny list this probe mutated was replaced by the git-ignore-driven walk (see the
   // header at scripts/testing/fixture-recipients.ts:231), so there is no entry left to plant. A probe
@@ -94,7 +94,7 @@ export const probes = [
         '    addresses: ["a@b.com", "auth@lombakita.com", "probe.pinned@gmail.com"],',
       );
     },
-    detect: async () => gate(/holds exactly the debt the ceiling declares/),
+    detect: async () => gate(/× .*holds exactly the debt the ceiling declares/),
   },
 ];
 

@@ -180,7 +180,7 @@ describe("the dialog", () => {
             "Laporan dibaca staf Lombakita. Penyelenggara tidak melihat siapa yang melapor. Baca pedoman lomba.",
       ),
     ).toBeTruthy();
-    const group = within(dialog).getByRole("radiogroup", { name: "Alasan (wajib)" });
+    const group = within(dialog).getByRole("radiogroup", { name: "Alasan(wajib)" });
     const radios = within(group).getAllByRole("radio");
     expect(radios.map((radio) => radio.textContent)).toEqual([
       "Penipuan",
@@ -211,7 +211,7 @@ describe("the dialog", () => {
     pressSend(dialog);
 
     await within(dialog).findByText("Pilih alasan laporan.");
-    const group = within(dialog).getByRole("radiogroup", { name: "Alasan (wajib)" });
+    const group = within(dialog).getByRole("radiogroup", { name: "Alasan(wajib)" });
     expect(sent).toEqual([]);
     expect(group.getAttribute("aria-invalid")).toBe("true");
     const describedBy = group.getAttribute("aria-describedby") ?? "";

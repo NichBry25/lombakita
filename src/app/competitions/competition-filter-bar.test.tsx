@@ -52,7 +52,7 @@ const pressKey = (element: HTMLElement, key: string, times = 1) => {
 };
 
 const sectionHeader = (name: string) =>
-  sheet().getByRole("button", { name: new RegExp(`^${name}( ·|$)`) });
+  sheet().getByRole("button", { name: new RegExp(`^${name}(·|$)`) });
 
 const isSectionOpen = (name: string): boolean =>
   sectionHeader(name).getAttribute("aria-expanded") === "true";

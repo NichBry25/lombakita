@@ -310,9 +310,9 @@ describe("the competition table of the organizer dashboard in English", () => {
       "Open",
     ]);
     const filter = screen.getByRole("group", { name: "Competition status" });
-    expect(within(filter).getByRole("button", { name: "All 5" })).toBeTruthy();
-    expect(within(filter).getByRole("button", { name: "Published 4" })).toBeTruthy();
-    expect(within(filter).getByRole("button", { name: "Draft 1" })).toBeTruthy();
+    expect(within(filter).getByRole("button", { name: "All5" })).toBeTruthy();
+    expect(within(filter).getByRole("button", { name: "Published4" })).toBeTruthy();
+    expect(within(filter).getByRole("button", { name: "Draft1" })).toBeTruthy();
     expect(within(rowOf("Proofs")).getByText("1,234")).toBeTruthy();
     expect(within(rowOf("Proofs")).getByText("in 3 days")).toBeTruthy();
     expect(within(rowOf("Proofs")).getByRole("link", { name: "Manage Proofs" })).toBeTruthy();
@@ -340,7 +340,7 @@ describe("the competition table of the organizer dashboard in English", () => {
   it("says that no competition has the chosen status", async () => {
     await renderDashboard({ lomba: [lombaOf()] });
 
-    fireEvent.click(screen.getByRole("button", { name: "Draft 0" }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft0" }));
 
     expect(screen.getByText("No competitions with this status")).toBeTruthy();
   });

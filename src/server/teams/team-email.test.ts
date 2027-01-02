@@ -15,9 +15,11 @@ vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn(
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/server/email/delivery", () => ({ resolveEmailDelivery: mocks.resolveEmailDelivery }));
 vi.mock("resend", () => ({
-  Resend: vi.fn().mockImplementation(() => ({
-    emails: { send: mocks.sendEmail },
-  })),
+  Resend: vi.fn().mockImplementation(function () {
+    return {
+      emails: { send: mocks.sendEmail },
+    };
+  }),
 }));
 
 import { sendTeamInvitationEmail } from "./team-email";

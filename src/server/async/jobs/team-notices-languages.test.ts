@@ -46,9 +46,11 @@ vi.mock("@/server/teams/team-service", () => ({
   }),
 }));
 vi.mock("resend", () => ({
-  Resend: vi.fn().mockImplementation(() => ({
-    emails: { send: sendEmailMock },
-  })),
+  Resend: vi.fn().mockImplementation(function () {
+    return {
+      emails: { send: sendEmailMock },
+    };
+  }),
 }));
 
 import type { AppLanguage } from "@/lib/language/app-languages";

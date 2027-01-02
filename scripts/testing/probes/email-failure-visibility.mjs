@@ -65,7 +65,7 @@ export const probes = [
         "npx",
         ["vitest", "run", "src/server/email/send-failure.test.ts"],
         // Names the case, not just any failure: a renamed file exits non-zero having run nothing.
-        /reads a 403 as forbidden|raises a forbidden EmailSendError/,
+        /× .*(reads a 403 as forbidden|raises a forbidden EmailSendError)/,
       ),
   },
   {
@@ -81,7 +81,7 @@ export const probes = [
       fails(
         "npx",
         ["vitest", "run", "src/lib/email/delivery-notice.test.ts"],
-        /renders a distinct message for each failure class|tells the reader NOT to retry/,
+        /× .*(renders a distinct message for each failure class|tells the reader NOT to retry)/,
       ),
   },
 ];

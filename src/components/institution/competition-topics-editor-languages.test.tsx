@@ -99,7 +99,7 @@ describe("the topic section in English", () => {
     expect(
       screen.getByText("Choose 1 to 5 topics. The first topic is shown as the main label."),
     ).toBeTruthy();
-    expect(screen.getByRole("checkbox", { name: "Law (topic 1)" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Law(topic 1)" })).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("At most 5 topics.");
   });
 

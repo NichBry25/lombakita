@@ -77,9 +77,9 @@ describe("the registrations table", () => {
       rowFixture({ id: "b", competitionTitle: "Bersama", kind: "team", teamRole: "Kapten" }),
     ]);
 
-    expect(screen.getByRole("button", { name: "Semua 2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Semua2" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Tim 1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tim1" }));
 
     expect(titlesInOrder()).toEqual(["Bersama"]);
   });
@@ -100,9 +100,9 @@ describe("the registrations table", () => {
   it("counts only the rows the table shows while cancelled rows are hidden", () => {
     renderTable(mixedCancelledRows());
 
-    expect(screen.getByRole("button", { name: "Semua 2" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Individu 1" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Tim 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Semua2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Individu1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tim1" })).toBeTruthy();
     expect(screen.getByText(/dari 2$/)).toBeTruthy();
   });
 
@@ -113,9 +113,9 @@ describe("the registrations table", () => {
       screen.getByRole("button", { name: "Tampilkan 2 pendaftaran yang dibatalkan" }),
     );
 
-    expect(screen.getByRole("button", { name: "Semua 4" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Individu 2" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Tim 2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Semua4" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Individu2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tim2" })).toBeTruthy();
     expect(screen.getByText(/dari 4$/)).toBeTruthy();
   });
 
@@ -420,12 +420,12 @@ describe.each([
   {
     language: "id" as const,
     dateNames: ["Pendaftaran ditutup", "Acara dimulai", "Acara berakhir"],
-    filterNames: ["Semua 2", "Individu 1", "Tim 1"],
+    filterNames: ["Semua2", "Individu1", "Tim1"],
   },
   {
     language: "en" as const,
     dateNames: ["Registration closes", "Event starts", "Event ends"],
-    filterNames: ["All 2", "Individual 1", "Team 1"],
+    filterNames: ["All2", "Individual1", "Team1"],
   },
 ])("the label maps of the registrations table in $language", (labels) => {
   const renderIn = (rows: DashboardRegistrationRow[]) =>

@@ -123,7 +123,8 @@ const operatorResolutionProbes = actorServices.flatMap((service) =>
           MODERATION_TEST,
           "--reporter=verbose",
           "-t",
-          `${service}.*refuses invalid actor before target guards`,
+          // Anchored because `suspendUser` is also the end of `unsuspendUser`.
+          `^${service} .*refuses invalid actor before target guards`,
         ],
         /× .*refuses invalid actor before target guards/,
       ),

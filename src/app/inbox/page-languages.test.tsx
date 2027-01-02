@@ -155,7 +155,7 @@ describe("the inbox page in English", () => {
     await renderInboxIn("en", [notice("n_1", null), notice("n_2", CLOSE)]);
 
     expect(screen.getByRole("heading", { name: "Notifications" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Hasil sudah terbit n_1 (unread)" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Hasil sudah terbit n_1(unread)" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Hasil sudah terbit n_2" })).toBeTruthy();
     expect(screen.getByText("Buka pendaftaran Anda n_1.")).toBeTruthy();
     expect(screen.getByText("Buka pendaftaran Anda n_2.")).toBeTruthy();

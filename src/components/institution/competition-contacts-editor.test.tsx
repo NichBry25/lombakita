@@ -53,9 +53,9 @@ const HELP_LINE =
 const PHONE_INVALID_MESSAGE =
   "Nomor belum valid. Tulis nomor dengan awalan 0, 62, atau kode negara dengan tanda +, misalnya 0812 3456 7890.";
 
-const NAME_LABEL = /^Nama(?: \* \(wajib\)| \(wajib\))?$/;
-const PHONE_LABEL = /^WhatsApp atau telepon(?: \* \(wajib\)| \(wajib\))?$/;
-const ROLE_LABEL = /^Peran(?: \* \(wajib\)| \(wajib\))?$/;
+const NAME_LABEL = /^Nama(?: \* \(wajib\)|\(wajib\))?$/;
+const PHONE_LABEL = /^WhatsApp atau telepon(?: \* \(wajib\)|\(wajib\))?$/;
+const ROLE_LABEL = /^Peran(?: \* \(wajib\)|\(wajib\))?$/;
 
 const okJson = (body: unknown): Response =>
   ({ ok: true, json: async () => body }) as unknown as Response;

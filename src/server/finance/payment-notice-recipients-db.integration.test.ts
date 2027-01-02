@@ -99,7 +99,9 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
 const sendSpy = vi.hoisted(() => vi.fn());
 
 vi.mock("resend", () => ({
-  Resend: vi.fn().mockImplementation(() => ({ emails: { send: sendSpy } })),
+  Resend: vi.fn().mockImplementation(function () {
+    return { emails: { send: sendSpy } };
+  }),
 }));
 
 vi.mock("@/server/email/delivery", async (importOriginal) => ({

@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/.vitest/
 
 # browser-automation scratch (Playwright MCP snapshots, console logs, screenshots)
 /.playwright-mcp/

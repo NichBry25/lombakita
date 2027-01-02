@@ -95,10 +95,10 @@ describe("the Lomba Anda table", () => {
     ]);
 
     const filter = screen.getByRole("group", { name: "Status lomba" });
-    expect(within(filter).getByRole("button", { name: "Semua 2" })).toBeTruthy();
-    expect(within(filter).getByRole("button", { name: "Terbit 1" })).toBeTruthy();
+    expect(within(filter).getByRole("button", { name: "Semua2" })).toBeTruthy();
+    expect(within(filter).getByRole("button", { name: "Terbit1" })).toBeTruthy();
 
-    fireEvent.click(within(filter).getByRole("button", { name: "Draf 1" }));
+    fireEvent.click(within(filter).getByRole("button", { name: "Draf1" }));
 
     expect(titlesInOrder()).toEqual(["Masih Draf"]);
   });
@@ -116,7 +116,7 @@ describe("the Lomba Anda table", () => {
     const row = screen.getByText("Tertahan").closest("tr") as HTMLElement;
     expect(within(row).getByText("Ditangguhkan")).toBeTruthy();
     const filter = screen.getByRole("group", { name: "Status lomba" });
-    expect(within(filter).getByRole("button", { name: "Terbit 1" })).toBeTruthy();
+    expect(within(filter).getByRole("button", { name: "Terbit1" })).toBeTruthy();
   });
 
   it("shows ten rows a page and moves to the next page", () => {
