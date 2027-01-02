@@ -525,6 +525,8 @@ describe("using what AI Fill read, in English", () => {
         checks: [],
         notFilledIn: [],
         stagesWithYearToCheck: [],
+        pricesOver: [],
+        ranksNotInPrizes: [],
         imageCutOff: false,
         imagesSent: 0,
         leftOutImagePositions: [],

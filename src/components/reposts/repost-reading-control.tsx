@@ -248,6 +248,8 @@ type OpenReading = {
   checks: RepostReadingResult["checks"];
   notFilledIn: RepostReadingResult["notFilledIn"];
   stagesWithYearToCheck: RepostReadingResult["stagesWithYearToCheck"];
+  pricesOver: RepostReadingResult["pricesOver"];
+  ranksNotInPrizes: RepostReadingResult["ranksNotInPrizes"];
   imageCutOff: boolean;
   sourcePostNeeded: boolean;
 };
@@ -365,6 +367,8 @@ export function RepostReadingControl({
       newStagesOf(currentValues.stages, stages).length === 0 &&
       result.checks.length === 0 &&
       result.notFilledIn.length === 0 &&
+      result.pricesOver.length === 0 &&
+      result.ranksNotInPrizes.length === 0 &&
       !result.imageCutOff &&
       !result.sourcePostNeeded;
     if (holdsNothingToShow) {
@@ -384,6 +388,8 @@ export function RepostReadingControl({
       checks: result.checks,
       notFilledIn: result.notFilledIn,
       stagesWithYearToCheck: result.stagesWithYearToCheck,
+      pricesOver: result.pricesOver,
+      ranksNotInPrizes: result.ranksNotInPrizes,
       imageCutOff: result.imageCutOff,
       sourcePostNeeded: result.sourcePostNeeded,
     };
@@ -474,6 +480,8 @@ export function RepostReadingControl({
           checks={openReading.checks}
           notFilledIn={openReading.notFilledIn}
           stagesWithYearToCheck={openReading.stagesWithYearToCheck}
+          pricesOver={openReading.pricesOver}
+          ranksNotInPrizes={openReading.ranksNotInPrizes}
           imageCutOff={openReading.imageCutOff}
           sourcePostNeeded={openReading.sourcePostNeeded}
           onUse={useChosenValues}

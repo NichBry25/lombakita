@@ -9,6 +9,7 @@ import { withCabangDescriptionsCut } from "@/server/instagram-worker/instagram-c
 import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
 import { findGuidebookFileKey } from "@/server/reposts/repost-guidebook-store";
+import { withCloseOfLastWay } from "@/server/reposts/repost-last-way-close";
 import {
   assertActorFamilyMayReadRepost,
   editorOfReadingActor,
@@ -75,6 +76,11 @@ import {
   type ReadingInputs,
 } from "@/server/reposts/repost-reading-request";
 import {
+  pricesOverOf,
+  ranksNotInPrizes,
+  type PricesOver,
+} from "@/server/reposts/repost-reading-warnings";
+import {
   readWebsitePage,
   type WebsiteReading,
   type WebsiteSkipReason,
@@ -109,6 +115,10 @@ export type RepostReadingResult = {
   notFilledIn: NotFilledIn[];
   // Stages of the proposal, filled in, whose year the source does not print and staff are to check.
   stagesWithYearToCheck: StageWithYearToCheck[];
+  // Cabang of the proposal whose prices have all ended while registration is open.
+  pricesOver: PricesOver[];
+  // Ranks the caption names and no prize row of the proposal holds.
+  ranksNotInPrizes: string[];
   imageCutOff: boolean;
   imagesSent: number;
   // Stored positions of the images that were not sent.
@@ -335,10 +345,11 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
 
   const params = buildReadingParams(readingInputsOf(caption, material));
   const parsedAnswer = await askReader(params, usage);
-  const answer = withCabangDescriptionsCut(withStorableTexts(parsedAnswer));
+  const yearReference = calendarMonthInWib(now);
+  const storable = withCabangDescriptionsCut(withStorableTexts(parsedAnswer));
+  const answer = withCloseOfLastWay(storable, yearReference);
   const guidebookFileIds = guidebooks.map((guidebook) => guidebook.fileId);
   const sentSources = sentSourcesOf(caption, material);
-  const yearReference = calendarMonthInWib(now);
   const checked = checkedReadingOfAnswer(
     answer,
     sentSources,
@@ -349,11 +360,14 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   const registration = { sourcePostUrl: run.sourcePostUrl, yearReference };
   const { reading, sourcePostNeeded } = withRegistrationWays(checked, answer, registration);
   const leftOut = readingLeftOutOf(answer, yearReference, checked);
+  const categories = reading.proposal.categories ?? [];
   return {
     proposal: reading.proposal,
     checks: reading.checks,
-    notFilledIn: notFilledInOf(leftOut, reading.proposal.categories ?? []),
+    notFilledIn: notFilledInOf(leftOut, categories),
     stagesWithYearToCheck: stagesWithYearToCheckOf(leftOut),
+    pricesOver: pricesOverOf(categories, now),
+    ranksNotInPrizes: ranksNotInPrizes(caption, categories),
     imageCutOff: reading.imageCutOff,
     imagesSent: images.blocks.length,
     leftOutImagePositions: images.leftOutPositions,
@@ -515,7 +529,8 @@ const readPromoPost = async (
   usage.inputTokens = message.usage.input_tokens;
   usage.outputTokens = message.usage.output_tokens;
   const parsedAnswer = readAnswerJson(message);
-  const answer = withCabangDescriptionsCut(withStorableTexts(parsedAnswer));
+  const storable = withCabangDescriptionsCut(withStorableTexts(parsedAnswer));
+  const answer = withCloseOfLastWay(storable, yearReference);
 
   const material: ReadingMaterial = {
     documents: [],

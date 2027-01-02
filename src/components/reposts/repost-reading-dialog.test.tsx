@@ -63,6 +63,8 @@ const readingResultOf = (patch: Record<string, unknown> = {}) => ({
   checks: [],
   notFilledIn: [],
   stagesWithYearToCheck: [],
+  pricesOver: [],
+  ranksNotInPrizes: [],
   imageCutOff: false,
   imagesSent: 0,
   leftOutImagePositions: [],

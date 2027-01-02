@@ -20,6 +20,7 @@ import {
   type StageWithYearToCheck,
 } from "@/server/reposts/repost-reading-left-out";
 import { buildProposal } from "@/server/reposts/repost-reading-proposal";
+import type { PricesOver } from "@/server/reposts/repost-reading-warnings";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
 
 // The entries the panel writes are made by server code, which this test calls for them.
@@ -87,6 +88,8 @@ type PanelParts = {
   checks?: ReadingCheck[];
   notFilledIn?: NotFilledIn[];
   stagesWithYearToCheck?: StageWithYearToCheck[];
+  pricesOver?: PricesOver[];
+  ranksNotInPrizes?: string[];
   imageCutOff?: boolean;
 };
 
@@ -104,6 +107,8 @@ const renderEnglishPanel = (parts: PanelParts = {}) => {
           checks={parts.checks ?? []}
           notFilledIn={parts.notFilledIn ?? []}
           stagesWithYearToCheck={parts.stagesWithYearToCheck ?? []}
+          pricesOver={parts.pricesOver ?? []}
+          ranksNotInPrizes={parts.ranksNotInPrizes ?? []}
           imageCutOff={parts.imageCutOff ?? false}
           sourcePostNeeded={false}
           onUse={onUse}
@@ -338,6 +343,8 @@ describe("the row of what could not be filled in, from a reading", () => {
             checks={[]}
             notFilledIn={notFilledIn}
             stagesWithYearToCheck={[]}
+            pricesOver={[]}
+            ranksNotInPrizes={[]}
             imageCutOff={false}
             sourcePostNeeded={false}
             onUse={() => {}}
@@ -453,5 +460,96 @@ describe("the row of what could not be filled in, from a reading", () => {
 
     expect(linesIn("id", notFilledIn)).toEqual(indonesian);
     expect(linesIn("en", notFilledIn)).toEqual(english);
+  });
+});
+
+describe("the warnings of the reading panel in both languages", () => {
+  // Each row of the panel as its field label and its lines.
+  const warningRowsIn = (
+    language: AppLanguage,
+    pricesOver: PricesOver[],
+    ranksNotInPrizes: string[],
+  ) => {
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <RepostReadingPanel
+            proposed={{}}
+            currentValues={currentValuesOf()}
+            leftOutImagePositions={[]}
+            unreadGuidebooks={[]}
+            websiteSkipReason={null}
+            checks={[]}
+            notFilledIn={[]}
+            stagesWithYearToCheck={[]}
+            pricesOver={pricesOver}
+            ranksNotInPrizes={ranksNotInPrizes}
+            imageCutOff={false}
+            sourcePostNeeded={false}
+            onUse={() => {}}
+            onDismiss={() => {}}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    const rows = Array.from(document.querySelectorAll(".repost-reading-row"), (row) =>
+      Array.from(row.querySelectorAll("p.repost-reading-note, li"), (part) =>
+        plain(part.textContent ?? ""),
+      ),
+    );
+    cleanup();
+    return rows;
+  };
+
+  const twoCabang = [
+    { cabangTitle: "Esai", lastDay: "2027-01-01" },
+    { cabangTitle: "Poster", lastDay: "2027-01-02" },
+  ];
+
+  it("writes an ended price list and a missing rank in the words of the page", () => {
+    const pricesOver = [{ cabangTitle: null, lastDay: "2027-01-01" }];
+
+    expect(warningRowsIn("id", pricesOver, ["Harapan 1"])).toEqual([
+      [
+        "Gelombang biaya",
+        "Semua harga sudah lewat (terakhir sampai 1 Januari 2027), tetapi pendaftaran masih " +
+          "dibuka. Cek harga yang berlaku sekarang.",
+      ],
+      ["Hadiah", "Ada di keterangan, tetapi tidak ada di hadiah: Harapan 1"],
+    ]);
+    expect(warningRowsIn("en", pricesOver, ["Harapan 1"])).toEqual([
+      [
+        "Fee periods",
+        "Every price has ended (the last on 1 January 2027), but registration is still open. " +
+          "Check the current price.",
+      ],
+      ["Prizes", "In the caption, but not in the prizes: Harapan 1"],
+    ]);
+  });
+
+  it("puts the cabang title in front of each ended price list", () => {
+    expect(warningRowsIn("en", twoCabang, [])).toEqual([
+      [
+        "Fee periods",
+        "Esai · Every price has ended (the last on 1 January 2027), but registration is still " +
+          "open. Check the current price.",
+        "Poster · Every price has ended (the last on 2 January 2027), but registration is " +
+          "still open. Check the current price.",
+      ],
+    ]);
+    expect(warningRowsIn("id", twoCabang, [])).toEqual([
+      [
+        "Gelombang biaya",
+        "Esai · Semua harga sudah lewat (terakhir sampai 1 Januari 2027), tetapi pendaftaran " +
+          "masih dibuka. Cek harga yang berlaku sekarang.",
+        "Poster · Semua harga sudah lewat (terakhir sampai 2 Januari 2027), tetapi " +
+          "pendaftaran masih dibuka. Cek harga yang berlaku sekarang.",
+      ],
+    ]);
+  });
+
+  it("shows no row for empty lists", () => {
+    expect(warningRowsIn("id", [], [])).toEqual([]);
+    expect(warningRowsIn("en", [], [])).toEqual([]);
   });
 });

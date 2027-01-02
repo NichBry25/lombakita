@@ -436,3 +436,19 @@ it("names the parts in the order of the caption, each once", () => {
     "bit.ly/abc",
   ]);
 });
+
+it.each(["@Rp2 Juta", "@Rp 2 juta", "@Rp. 2.000.000", "@IDR2jt"])(
+  "sees an amount behind an @ sign in the draft: %s",
+  (printed) => {
+    const prizes = [{ title: "Juara 1", description: printed }];
+
+    expect(captionPartsNotInDraft("Rp2 juta", inputOf({ prizes }), [])).toEqual([]);
+  },
+);
+
+// The number in the name would be named as a price if the name were not read as an account.
+it("still reads @rpl_contoh as an account name", () => {
+  const caption = "Info: @rpl_contoh_25.000, HTM 30K";
+
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual(["30K"]);
+});

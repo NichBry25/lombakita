@@ -41,6 +41,7 @@ import {
   isDayPrinted,
   isUnnamedPrice,
   objectsOf,
+  organiserAccountOf,
   positiveIntegerOf,
   postDatesOf,
   printedYearOf,
@@ -146,9 +147,9 @@ export type NotFilledIn = ShownInForm & { cabangTitle: string | null };
 type CabangEntry = Omit<LeftOutEntry, "cabangPosition">;
 
 const LOMBA_NAME_FIELDS = [
-  { answerKey: "competition_name", field: "title" },
-  { answerKey: "organizer_name", field: "organizerDisplayName" },
-  { answerKey: "source_account", field: "sourceAccount" },
+  { field: "title", valueOf: (answer: JsonObject) => textOf(answer.competition_name) },
+  { field: "organizerDisplayName", valueOf: (answer: JsonObject) => textOf(answer.organizer_name) },
+  { field: "sourceAccount", valueOf: organiserAccountOf },
 ] as const;
 
 const FEE_STATE_WORDS: Record<string, string> = {
@@ -184,7 +185,8 @@ const entryShownInForm = (
   shownInForm: ShownInForm,
 ): CabangEntry => ({ kind, text: labelled(label, value), shownInForm });
 
-const longDateOf = (date: string): string =>
+/** A YYYY-MM-DD day as the notes for staff write it. */
+export const longDateOf = (date: string): string =>
   formatWib(wibInstant(date, START_OF_DAY_WIB), "longDate");
 
 /** An amount as the notes for staff write Rupiah, with a plain space. */
@@ -681,8 +683,8 @@ const droppedCabangEntriesOf = (
   });
 
 const lombaEntriesOf = (answer: JsonObject, proposal: RepostInput): LeftOutEntry[] =>
-  LOMBA_NAME_FIELDS.flatMap(({ answerKey, field }) => {
-    const value = textOf(answer[answerKey]);
+  LOMBA_NAME_FIELDS.flatMap(({ field, valueOf }) => {
+    const value = valueOf(answer);
     if (value === "" || proposal[field] !== undefined || isPromoName(value)) return [];
     const text = labelled(REPOST_FIELD_LABELS[field], value);
     return [{ kind: "refused_lomba_field", text, cabangPosition: null }];

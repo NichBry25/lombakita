@@ -20,7 +20,8 @@ import { withDotsForHostStars, withWebScheme } from "@/server/reposts/repost-rea
 type PrintedValue = { at: number; printed: string; identity: string };
 
 const EMAIL_ADDRESS = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
-const ACCOUNT_OR_HASHTAG = /[@#][\p{L}\p{N}_.]+/gu;
+// An @ directly in front of Rp or IDR and a digit starts an amount and no account name.
+const ACCOUNT_OR_HASHTAG = /(?:@(?!(?:rp|idr)\.?\s?\d)|#)[\p{L}\p{N}_.]+/giu;
 // A comma with four digits in a row on one side, or after dots between thousands, is no thousands
 // comma. It stands between two values of a list.
 const LIST_COMMA = /(?<=\d{4}|\.\d{3}),(?=\d)|,(?=\d{4})/g;
