@@ -244,6 +244,11 @@ export function PrivacyInIndonesian() {
             tidak menyebut info lombanya dan berlaku 24 jam.
           </p>
           <p>
+            <strong>Hitungan poster.</strong> Kami juga menghitung berapa kali poster info lomba
+            diminta lewat Claude untuk akun Anda, karena batasnya 50 sehari. Hitungan itu tidak
+            menyebut info lombanya dan berlaku 24 jam.
+          </p>
+          <p>
             <strong>Cadangan.</strong> Basis data kami menyimpan riwayat perubahan selama 6 jam
             untuk memulihkan layanan dari kesalahan atau gangguan. Data yang sudah dihapus dapat
             tetap ada dalam riwayat itu sampai jangka waktu tersebut berlalu. Kami tidak memakai
@@ -279,8 +284,8 @@ export function PrivacyInIndonesian() {
             </li>
             <li>
               Anthropic, jika Anda menghubungkan Claude ke akun Anda. Yang dibaca Claude dengan izin
-              Anda dikirim ke Anthropic, yaitu keterangan, cara mendaftar, link pendaftaran, dan
-              kontak panitia info lomba, serta, jika Anda penyelenggara, lomba yang Anda kelola
+              Anda dikirim ke Anthropic, yaitu keterangan, cara mendaftar, link pendaftaran, kontak
+              panitia, dan poster info lomba, serta, jika Anda penyelenggara, lomba yang Anda kelola
               serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan
               status karya dan berkas di lomba itu. Jika Anda mengizinkannya, data lomba tersimpan
               dan pendaftaran Anda juga dikirim, seperti dijelaskan di bawah daftar ini.
@@ -540,8 +545,8 @@ export function PrivacyInIndonesian() {
             <li>
               Nama dan nomor kontak narahubung yang tercantum di unggahan publik penyelenggara dapat
               ditampilkan ulang. Claude yang dihubungkan pengguna ke akunnya dapat membaca kontak
-              itu, dan isinya dikirim ke Anthropic. Narahubung dapat meminta kontaknya dihapus lewat
-              formulir penurunan.
+              itu dan poster yang memuatnya, dan isinya dikirim ke Anthropic. Narahubung dapat
+              meminta kontaknya dihapus lewat formulir penurunan.
             </li>
             <li>
               Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan

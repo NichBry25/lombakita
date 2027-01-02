@@ -78,9 +78,9 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.21</span>");
+    expect(html).toContain("<span>Versi 2.22</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 1 Januari 2027</span>");
+    expect(html).toContain("<span>Diperbarui 2 Januari 2027</span>");
   });
 
   it("says that the Indonesian and the English text are equally binding", () => {
@@ -179,7 +179,7 @@ describe("PrivacyPage", () => {
     expect(sectionOf("penerima-data")).toContain(
       "ketika Anda memakai tombol Isian AI;</li><li>Anthropic, jika Anda menghubungkan Claude " +
         "ke akun Anda. Yang dibaca Claude dengan izin Anda dikirim ke Anthropic, yaitu " +
-        "keterangan, cara mendaftar, link pendaftaran, dan kontak panitia info lomba, serta, " +
+        "keterangan, cara mendaftar, link pendaftaran, kontak panitia, dan poster info lomba, serta, " +
         "jika Anda penyelenggara, lomba yang Anda kelola serta nama peserta dan tim, jumlah " +
         "anggota tim, waktu dan status pendaftaran, dan status karya dan berkas di lomba " +
         "itu. Jika Anda mengizinkannya, data lomba tersimpan dan pendaftaran Anda juga " +
@@ -197,7 +197,10 @@ describe("PrivacyPage", () => {
     expect(sectionOf("lama-penyimpanan-data")).toContain(
       "<p><strong>Hitungan daftar kontak.</strong> Kami menghitung berapa kali daftar kontak " +
         "panitia diminta lewat Claude untuk akun Anda, karena batasnya 50 sehari. Hitungan itu " +
-        "tidak menyebut info lombanya dan berlaku 24 jam.</p><p><strong>Cadangan.</strong>",
+        "tidak menyebut info lombanya dan berlaku 24 jam.</p><p><strong>Hitungan poster.</strong> " +
+        "Kami juga menghitung berapa kali poster info lomba diminta lewat Claude untuk akun " +
+        "Anda, karena batasnya 50 sehari. Hitungan itu tidak menyebut info lombanya dan " +
+        "berlaku 24 jam.</p><p><strong>Cadangan.</strong>",
     );
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>Aplikasi yang Anda hubungkan memakai izin tersendiri, bukan sesi peramban Anda. Izin " +
@@ -543,7 +546,8 @@ describe("PrivacyPage", () => {
       expect(html).toContain(">13. Info lomba dari pihak lain<");
       expect(html).toContain(
         "Nama dan nomor kontak narahubung yang tercantum di unggahan publik penyelenggara dapat ditampilkan ulang. " +
-          "Claude yang dihubungkan pengguna ke akunnya dapat membaca kontak itu, dan isinya dikirim ke Anthropic.",
+          "Claude yang dihubungkan pengguna ke akunnya dapat membaca kontak itu dan poster yang " +
+          "memuatnya, dan isinya dikirim ke Anthropic.",
       );
       expect(html).toContain(
         "Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan tersebut. Email dihapus otomatis setelah lewat 30 hari sejak permintaan diputuskan, sedangkan alasan dan keputusannya tetap disimpan.",

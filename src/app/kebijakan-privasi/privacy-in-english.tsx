@@ -244,6 +244,11 @@ export function PrivacyInEnglish() {
             does not name the competitions and lasts 24 hours.
           </p>
           <p>
+            <strong>Count of posters.</strong> We also count how often a poster of competition
+            information is asked for through Claude for your account, because the limit is 50 a day.
+            The count does not name the competitions and lasts 24 hours.
+          </p>
+          <p>
             <strong>Backups.</strong> Our database keeps a history of changes for 6 hours so that
             the service can be restored after a mistake or a failure. Data that has been deleted can
             remain in that history until that time has passed. We do not use this history for any
@@ -284,11 +289,11 @@ export function PrivacyInEnglish() {
             <li>
               Anthropic, if you connect Claude to your account. What Claude reads with your
               permission is sent to Anthropic. This is the description, how to register, the
-              registration link and the committee contacts of competition information, and, if you
-              are an organizer, the competitions you manage and, for each of them, the names of
-              participants and teams, team sizes, the time and status of registrations, and the
-              status of submissions and files. If you allow it, the data on your saved competitions
-              and registrations is sent too, as described below this list,
+              registration link, the committee contacts and the posters of competition information,
+              and, if you are an organizer, the competitions you manage and, for each of them, the
+              names of participants and teams, team sizes, the time and status of registrations, and
+              the status of submissions and files. If you allow it, the data on your saved
+              competitions and registrations is sent too, as described below this list,
             </li>
             <li>
               Google, if you choose to sign in with a Google account. In that case we receive from
@@ -548,8 +553,9 @@ export function PrivacyInEnglish() {
             <li>
               The name and the contact number of a contact person listed in an organizer&apos;s
               public post can be shown again. When a user has connected Claude to their account,
-              Claude can read that contact, and its content is sent to Anthropic. The contact person
-              can ask for the contact to be deleted through the takedown form.
+              Claude can read that contact and the posters that show it, and their content is sent
+              to Anthropic. The contact person can ask for the contact to be deleted through the
+              takedown form.
             </li>
             <li>
               The email address and the reason in a takedown request are kept to follow up on that
