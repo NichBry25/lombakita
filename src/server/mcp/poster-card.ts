@@ -43,6 +43,7 @@ const notice = document.getElementById("notice");
 const poster = document.getElementById("poster");
 const pageButton = document.getElementById("open-page");
 let lastRequestId = 1;
+let hasResult = false;
 let pageAddress = null;
 let fallbackAddress = null;
 
@@ -78,6 +79,7 @@ const showPicture = (address) => {
 };
 
 const showResult = ({ content = [], structuredContent = {}, isError }) => {
+  hasResult = true;
   const answer = isError ? {} : structuredContent;
   pageAddress = siteAddressOf(answer.url);
   pageButton.hidden = pageAddress === null;
@@ -87,6 +89,12 @@ const showResult = ({ content = [], structuredContent = {}, isError }) => {
   fallbackAddress = pictureAddress === null ? null : previewAddress;
   if (answer.title) poster.alt = "Poster " + answer.title.listingText;
   showPicture(pictureAddress ?? previewAddress);
+};
+
+// A chat whose theme differs from the computer's would otherwise get text of the computer's theme.
+const followTheme = (theme) => {
+  if (theme !== "light" && theme !== "dark") return;
+  document.documentElement.style.setProperty("color-scheme", theme);
 };
 
 poster.addEventListener("load", () => {
@@ -110,12 +118,15 @@ window.addEventListener("message", (event) => {
   const message = event.data;
   if (!message || message.jsonrpc !== "2.0") return;
   if (message.id === 1 && message.result) {
+    followTheme(message.result.hostContext?.theme);
     send({ method: "ui/notifications/initialized" });
     // Reports the size once at the start and again after each change of it.
     new ResizeObserver(tellSize).observe(document.body);
   }
   if (message.method === "ping") send({ id: message.id, result: {} });
   if (message.method === "ui/notifications/tool-result") showResult(message.params);
+  if (message.method === "ui/notifications/tool-cancelled" && !hasResult) showSentence();
+  if (message.method === "ui/notifications/host-context-changed") followTheme(message.params.theme);
 });
 
 send({

@@ -52,6 +52,17 @@ const openCard = () => {
   const notice = document.querySelector<HTMLElement>("#notice")!;
   const button = document.querySelector<HTMLButtonElement>("#open-page")!;
   const firePosterEvent = (type: "load" | "error") => poster.dispatchEvent(new window.Event(type));
+  const answerStart = (result: Record<string, unknown>) =>
+    receive({ jsonrpc: "2.0", id: 1, result });
+  const changeContext = (params: Record<string, unknown>) =>
+    receive({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params });
+  const cancelCall = () =>
+    receive({
+      jsonrpc: "2.0",
+      method: "ui/notifications/tool-cancelled",
+      params: { reason: "user action" },
+    });
+  const colorScheme = () => document.documentElement.style.getPropertyValue("color-scheme");
 
   return {
     window,
@@ -63,6 +74,10 @@ const openCard = () => {
     notice,
     button,
     firePosterEvent,
+    answerStart,
+    changeContext,
+    cancelCall,
+    colorScheme,
   };
 };
 
@@ -151,6 +166,58 @@ describe("the poster card", () => {
     expect(card.poster.hidden).toBe(true);
     expect(card.poster.getAttribute("src")).toBeNull();
     expect(card.button.hidden).toBe(true);
+  });
+
+  it("says so when the call was cancelled", () => {
+    const card = openCard();
+
+    card.cancelCall();
+
+    expect(card.notice.textContent).toBe(SENTENCE);
+    expect(card.notice.hidden).toBe(false);
+    expect(card.poster.hidden).toBe(true);
+    expect(card.poster.getAttribute("src")).toBeNull();
+    expect(card.button.hidden).toBe(true);
+  });
+
+  it("a cancelled notice after a result changes nothing", () => {
+    const card = openCard();
+    card.giveResult(resultWith([textBlock, imageBlock]));
+    card.firePosterEvent("load");
+
+    card.cancelCall();
+
+    expect(card.poster.getAttribute("src")).toBe(PICTURE_ADDRESS);
+    expect(card.poster.hidden).toBe(false);
+    expect(card.notice.hidden).toBe(true);
+    expect(card.button.hidden).toBe(false);
+  });
+
+  it("follows the theme of the chat, at the start and after a change", () => {
+    const card = openCard();
+
+    card.answerStart({ hostContext: { theme: "dark" } });
+    const atStart = card.colorScheme();
+    card.changeContext({ theme: "light" });
+    const afterChange = card.colorScheme();
+    // A notice without a theme is about another part of the context.
+    card.changeContext({ displayMode: "inline" });
+
+    expect(atStart).toBe("dark");
+    expect(afterChange).toBe("light");
+    expect(card.colorScheme()).toBe("light");
+  });
+
+  it("ignores a theme that is neither light nor dark", () => {
+    const card = openCard();
+
+    card.answerStart({ hostContext: { theme: "sepia" } });
+    const atStart = card.colorScheme();
+    card.changeContext({ theme: "dark" });
+    card.changeContext({ theme: "sepia" });
+
+    expect(atStart).toBe("");
+    expect(card.colorScheme()).toBe("dark");
   });
 
   it("a title with markup stays text", () => {
