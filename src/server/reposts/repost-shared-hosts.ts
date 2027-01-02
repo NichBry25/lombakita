@@ -105,6 +105,7 @@ const SHARED_HOSTS = [
   "twibbonize.com",
   "its.id",
   "qrco.de",
+  "canvaqr.com",
   "rb.gy",
   "t.ly",
   "ow.ly",

@@ -238,13 +238,35 @@ describe("the contacts of a proposal", () => {
 describe("the form's parse over a proposal", () => {
   it("leaves out a field the form's parse refuses and keeps the rest", () => {
     const proposal = buildProposal(
-      answer({ organizer_website: "bukan tautan", source_account: "@himpunanuji" }),
+      answer({ organizer_website: "bukan tautan", organizer_instagram_handle: "himpunanuji" }),
       TODAY,
     );
 
     expect(proposal.organizerWebsiteUrl).toBeUndefined();
     expect(proposal.sourceAccount).toBe("@himpunanuji");
     expect(proposal.title).toBe("Olimpiade Sains Contoh");
+  });
+
+  it("fills the organiser's account from the handle the post prints, not from the account that posted it", () => {
+    const printed = answer({
+      source_account: "@pengunggah.uji",
+      organizer_instagram_handle: "HimpunanUji",
+    });
+
+    const proposal = buildProposal(printed, TODAY);
+
+    expect(proposal.sourceAccount).toBe("@himpunanuji");
+  });
+
+  it("leaves the organiser's account empty when the post prints none, and when it prints a promo account", () => {
+    const none = answer({ source_account: "@pengunggah.uji" });
+    const promo = answer({
+      source_account: "@pengunggah.uji",
+      organizer_instagram_handle: "@infolomba",
+    });
+
+    expect(buildProposal(none, TODAY).sourceAccount).toBeUndefined();
+    expect(buildProposal(promo, TODAY).sourceAccount).toBeUndefined();
   });
 
   it("a website printed without a scheme is kept", () => {
@@ -490,10 +512,13 @@ describe("the cabang of a proposal", () => {
     expect(proposal.categories?.[0]?.topicsNotStated).toBe(false);
   });
 
-  it("a repost proposal ignores the organiser's Instagram handle", () => {
+  it("a repost proposal takes only the organiser's account from their Instagram handle", () => {
     const withHandle = buildProposal(answer({ organizer_instagram_handle: "olimnas.id" }), TODAY);
 
-    expect(withHandle).toEqual(buildProposal(answer(), TODAY));
+    expect(withHandle).toEqual({
+      ...buildProposal(answer(), TODAY),
+      sourceAccount: "@olimnas.id",
+    });
     expect(Object.keys(withHandle).filter((key) => /instagram/i.test(key))).toEqual([]);
   });
 

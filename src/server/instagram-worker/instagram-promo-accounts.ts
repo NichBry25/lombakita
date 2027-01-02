@@ -10,22 +10,15 @@ import {
   isPathOwnedHost,
   isPromoLink,
   isPromoName,
+  organiserHandleOf,
   PROMO_INSTAGRAM_ACCOUNTS,
 } from "@/server/instagram-worker/instagram-promo-site";
 import { isBody } from "@/server/reposts/repost-body-readers";
-import { textOf } from "@/server/reposts/repost-reading-proposal";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 
-export { isPromoLink, isPromoName, PROMO_INSTAGRAM_ACCOUNTS };
+export { isPromoLink, isPromoName, organiserHandleOf, PROMO_INSTAGRAM_ACCOUNTS };
 
 export type PromoInstagramAccount = (typeof PROMO_INSTAGRAM_ACCOUNTS)[number];
-
-// The house account is never an organiser either.
-const HOUSE_INSTAGRAM_ACCOUNT = "lombakita.app";
-
-const HANDLE_PATTERN = /^[a-z0-9._]{1,30}$/;
-
-const CLEANED_HOUSE_ACCOUNT = cleanAccountText(HOUSE_INSTAGRAM_ACCOUNT);
 
 const WATERMARK_LINE_KIND = "watermark";
 // Bounds the work on a line, some of which takes time with the square of its length.
@@ -256,14 +249,3 @@ export const markedImagePositionsOf = (
 /** The number of watermark lines whose printed words prove no mark. */
 export const unprovenWatermarkLineCountOf = (answer: unknown): number =>
   watermarkLinesOf(answer).filter((line) => !provesPromoMark(line)).length;
-
-// A promo account or the house account named as the organiser is no organiser, so it is never named as the draft's source.
-export const organiserHandleOf = (answer: unknown): string | null => {
-  if (!isBody(answer)) return null;
-  const printed = textOf(answer.organizer_instagram_handle);
-  const handle = printed.replace(/^@/, "").toLowerCase();
-  if (!HANDLE_PATTERN.test(handle)) return null;
-  if (isPromoName(handle)) return null;
-  if (cleanAccountText(handle) === CLEANED_HOUSE_ACCOUNT) return null;
-  return handle;
-};

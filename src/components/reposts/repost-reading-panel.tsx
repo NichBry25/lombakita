@@ -52,6 +52,7 @@ import type {
   StageWithYearToCheck,
 } from "@/server/reposts/repost-reading-left-out";
 import type { UnreadGuidebook } from "@/server/reposts/repost-reading-service";
+import type { PricesOver } from "@/server/reposts/repost-reading-warnings";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
@@ -334,6 +335,16 @@ const yearToCheckLinesOf = (
     );
 };
 
+const pricesOverLinesOf = (pricesOver: PricesOver[], language: AppLanguage): string[] => {
+  const words = wordsIn(AI_FILL_WORDS, language);
+  return pricesOver.map(({ cabangTitle, lastDay }) =>
+    joinParts(cabangTitle, words.pricesOver(longDateOf(lastDay, language))),
+  );
+};
+
+const ranksNotInPrizesLinesOf = (ranks: string[], language: AppLanguage): string[] =>
+  ranks.length === 0 ? [] : [wordsIn(AI_FILL_WORDS, language).ranksNotInPrizes(ranks.join(", "))];
+
 // The limit and the names of the new stages the form has no room for, when there are any.
 const stageLimitLinesOf = (
   proposed: RepostStageValues[],
@@ -494,6 +505,8 @@ type RepostReadingPanelProps = {
   currentValues: RepostFormValues;
   notFilledIn: NotFilledIn[];
   stagesWithYearToCheck: StageWithYearToCheck[];
+  pricesOver: PricesOver[];
+  ranksNotInPrizes: string[];
   // Stored positions, counted from 0, of the poster images the reading left out.
   leftOutImagePositions: number[];
   unreadGuidebooks: UnreadGuidebook[];
@@ -516,6 +529,8 @@ export function RepostReadingPanel({
   checks,
   notFilledIn,
   stagesWithYearToCheck,
+  pricesOver,
+  ranksNotInPrizes,
   imageCutOff,
   sourcePostNeeded,
   onUse,
@@ -535,6 +550,9 @@ export function RepostReadingPanel({
     language,
   );
   const { heading: stagesHeading } = wordsIn(REPOST_FORM_WORDS, language).stages;
+  const cabangLabels = repostCabangFieldLabelsIn(language);
+  const pricesOverLines = pricesOverLinesOf(pricesOver, language);
+  const rankLines = ranksNotInPrizesLinesOf(ranksNotInPrizes, language);
   const checkRows = checkRowsOf(checks, language, repostCheckFieldLabelsOf(language));
   const hasRowsToTick = rows.length > 0;
   const websiteSkipLine = websiteSkipLineOf(websiteSkipReason, language);
@@ -584,6 +602,16 @@ export function RepostReadingPanel({
       {yearToCheckLines.length === 0 ? null : (
         <ReadingCheckRowView
           row={{ key: "year-to-check", label: stagesHeading, lines: yearToCheckLines }}
+        />
+      )}
+      {pricesOverLines.length === 0 ? null : (
+        <ReadingCheckRowView
+          row={{ key: "prices-over", label: cabangLabels.feeWaves, lines: pricesOverLines }}
+        />
+      )}
+      {rankLines.length === 0 ? null : (
+        <ReadingCheckRowView
+          row={{ key: "ranks-not-in-prizes", label: cabangLabels.prizes, lines: rankLines }}
         />
       )}
       {rows.map((row) => (

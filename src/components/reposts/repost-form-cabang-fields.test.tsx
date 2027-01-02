@@ -169,6 +169,8 @@ const readingResultOfCabang = (names: string[]) => {
     checks: checked.checks,
     notFilledIn: [],
     stagesWithYearToCheck: [],
+    pricesOver: [],
+    ranksNotInPrizes: [],
     imageCutOff: checked.imageCutOff,
     imagesSent: 0,
     leftOutImagePositions: [],

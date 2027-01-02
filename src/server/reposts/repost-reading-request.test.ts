@@ -428,9 +428,9 @@ describe("the reading request and its instruction", () => {
   it("the reading instruction asks for each reading rule the requests named", () => {
     const sentences = [
       "Give each cabang the label the post prints for that lomba, for example Lomba Esai or Lomba Poster, and use competition_name as a cabang title only when the post prints no label of its own.",
-      "Give one cabang for each separately named competition or level. Several prices of one competition, such as Early Bird and Normal or Pelajar and Umum, are rows of fee_waves of one cabang and never a reason for a second cabang.",
+      "Several prices of one competition, such as Early Bird and Normal or Pelajar and Umum, are rows of fee_waves of one cabang and never a reason for a second cabang.",
       "Copy every link the post prints into registration_link or guidebooks by the words printed next to it, exactly as printed, also a short link or a link without http.",
-      "Give each cabang the audience the post states in its own words, for example SMA/SMK, mahasiswa or umum, also when the post states it once for the whole competition.",
+      "Give each cabang every audience the post states, also when the post states it once for the whole competition, and never one it does not state.",
       "In stages give one line for every other date the post prints for the competition, such as a technical meeting, a preliminary round, a final or the day of the event, with the name the post prints.",
       "Give team_min and team_max when the post prints a team size, and 0 for each one it does not print.",
       "Give each cabang its own registration_link, registration_ways, registration_instructions, location_type, city and dates, also when the post states one of them once for the whole competition: then write the same value in every cabang it holds for.",
@@ -444,6 +444,29 @@ describe("the reading request and its instruction", () => {
 
     for (const sentence of sentences) {
       expect(READING_INSTRUCTION).toContain(sentence);
+    }
+  });
+
+  it("the reading instruction holds the rules on cabang, prices, dates, audiences and ranks", () => {
+    const rules = [
+      "Give one cabang for each separately named competition, for example an essay competition and a poster competition. School levels, age groups or groups of people of one competition, such as SD, SMP and SMA or Mahasiswa and Umum, are one cabang when they share the registration link, the dates and the prizes: give that cabang all their audiences and name the levels in description. Give each of them a cabang of its own only when one of those facts differs between them.",
+      "and never a reason for a second cabang. When the post offers a free way and a paid way to join one competition, such as Gratis and VIP, fee_state is stated and fee_waves holds both: the free way with the amount 0 and the paid way with its amount, each with its name and its own last day. registration_close is then the later of the two last days. When each way has a registration link of its own, give the link of the free way in registration_link and write the name and the link of the paid way in registration_instructions.",
+      "submission_deadline is the last day on which every participant must hand in the first work the post asks for. A later work that only finalists or a next round hand in is a stage and never submission_deadline. result_date is the day on which the winners are announced. The day on which finalists, semifinalists or those who pass a round are announced is a stage and never result_date. An announcement that does not say whom it is for, such as Pengumuman, is result_date.",
+      "Give each cabang every audience the post states, also when the post states it once for the whole competition, and never one it does not state. Umum alone is umum alone. Pelajar or siswa without a level is sd, smp and sma_smk. The English word students without a level is sma_smk and mahasiswa. Teachers, lecturers, researchers and professionals are umum. Leave audience empty when the post does not state who can join. Write in description every class, age, semester or faculty the post asks of participants, as the post prints it.",
+      "for example Rp 1.000.000. Gather the ranks from every source: a rank that stands only in the caption is a row too. Write a list such as Juara 1, 2, 3, Harapan 1 dan 2 as one row for each rank.",
+    ];
+    const replaced = [
+      "separately named competition or level",
+      "Pelajar and Umum are two cabang only when",
+      "Give each cabang's submission deadline and result date",
+      "Give each cabang the audience the post states in its own words",
+    ];
+
+    for (const rule of rules) {
+      expect(READING_INSTRUCTION).toContain(rule);
+    }
+    for (const text of replaced) {
+      expect(READING_INSTRUCTION).not.toContain(text);
     }
   });
 });
@@ -653,7 +676,7 @@ describe("the text a form and a hosted lomba send", () => {
     [
       "a form",
       buildReadingParams,
-      "025f549730cc3e9866acf262e75a7b20ad84106a443ce244dffed80e646727b4",
+      "4ff67b917faf8a96bcc5c8624f871df33ba66f75b178cc654517c12ba0775e74",
     ],
     [
       "a hosted lomba",

@@ -19,6 +19,7 @@ import {
 } from "@/lib/reposts/repost-field-labels";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import type { NotFilledIn, StageWithYearToCheck } from "@/server/reposts/repost-reading-left-out";
+import type { PricesOver } from "@/server/reposts/repost-reading-warnings";
 import {
   applyRepostReadingChecks,
   type ReadingCheck,
@@ -45,9 +46,13 @@ const renderPanel = ({
   guidebookFiles = [],
   notFilledIn = [],
   stagesWithYearToCheck = [],
+  pricesOver = [],
+  ranksNotInPrizes = [],
 }: {
   notFilledIn?: NotFilledIn[];
   stagesWithYearToCheck?: StageWithYearToCheck[];
+  pricesOver?: PricesOver[];
+  ranksNotInPrizes?: string[];
   proposal: RepostInput;
   current?: RepostFormValues;
   leftOutImagePositions?: number[];
@@ -68,6 +73,8 @@ const renderPanel = ({
       checks={checks}
       notFilledIn={notFilledIn}
       stagesWithYearToCheck={stagesWithYearToCheck}
+      pricesOver={pricesOver}
+      ranksNotInPrizes={ranksNotInPrizes}
       imageCutOff={imageCutOff}
       sourcePostNeeded={false}
       onUse={onUse}
@@ -536,6 +543,8 @@ describe("the reading panel", () => {
         checks={[]}
         notFilledIn={[]}
         stagesWithYearToCheck={[]}
+        pricesOver={[]}
+        ranksNotInPrizes={[]}
         imageCutOff={false}
         sourcePostNeeded={false}
         onUse={vi.fn()}
@@ -554,6 +563,8 @@ describe("the reading panel", () => {
         checks={[]}
         notFilledIn={[]}
         stagesWithYearToCheck={[]}
+        pricesOver={[]}
+        ranksNotInPrizes={[]}
         imageCutOff={false}
         sourcePostNeeded={false}
         onUse={vi.fn()}
@@ -972,5 +983,59 @@ describe("the Perlu dicek rows of the reading panel", () => {
 
     expect(screen.getByText(`Poster: ${longDateOf("2026-12-01", "id")}`)).toBeTruthy();
     expect(screen.getByText("Keterangan: akhir November")).toBeTruthy();
+  });
+});
+
+describe("the warnings of the reading panel", () => {
+  // Each row as its field label and its lines.
+  const warningRows = () =>
+    Array.from(document.querySelectorAll(".repost-reading-row"), (row) =>
+      Array.from(row.querySelectorAll("p.repost-reading-note, li"), (part) => part.textContent),
+    );
+
+  it("shows a price list that has ended and the ranks the prizes lack", () => {
+    renderPanel({
+      proposal: {},
+      pricesOver: [{ cabangTitle: null, lastDay: "2026-12-25" }],
+      ranksNotInPrizes: ["Harapan 1", "Juara Favorit"],
+    });
+
+    expect(warningRows()).toEqual([
+      [
+        REPOST_CATEGORY_FIELD_LABELS.feeWaves,
+        "Semua harga sudah lewat (terakhir sampai 25 Desember 2026), tetapi pendaftaran masih " +
+          "dibuka. Cek harga yang berlaku sekarang.",
+      ],
+      [
+        REPOST_CATEGORY_FIELD_LABELS.prizes,
+        "Ada di keterangan, tetapi tidak ada di hadiah: Harapan 1, Juara Favorit",
+      ],
+    ]);
+  });
+
+  it("names the cabang in front of each ended price list", () => {
+    renderPanel({
+      proposal: {},
+      pricesOver: [
+        { cabangTitle: "Esai", lastDay: "2026-12-25" },
+        { cabangTitle: "Poster", lastDay: "2026-12-26" },
+      ],
+    });
+
+    expect(warningRows()).toEqual([
+      [
+        REPOST_CATEGORY_FIELD_LABELS.feeWaves,
+        "Esai · Semua harga sudah lewat (terakhir sampai 25 Desember 2026), tetapi pendaftaran " +
+          "masih dibuka. Cek harga yang berlaku sekarang.",
+        "Poster · Semua harga sudah lewat (terakhir sampai 26 Desember 2026), tetapi " +
+          "pendaftaran masih dibuka. Cek harga yang berlaku sekarang.",
+      ],
+    ]);
+  });
+
+  it("shows no warning row for empty lists", () => {
+    renderPanel({ proposal: {}, pricesOver: [], ranksNotInPrizes: [] });
+
+    expect(warningRows()).toEqual([]);
   });
 });

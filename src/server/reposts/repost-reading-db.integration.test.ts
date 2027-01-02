@@ -550,6 +550,100 @@ describeDb("the manual reading route (real database)", () => {
     });
   });
 
+  const dayOf = (day: number, year: number) => ({ day, month: 1, year });
+
+  const priceUntil = (name: string, amount: number, day: number, year: number) => ({
+    name,
+    amount_idr: amount,
+    until: dayOf(day, year),
+  });
+
+  // Far years, because the route reads the real clock.
+  const pricedCabang = (
+    close: { day: number; month: number; year: number },
+    ...waves: object[]
+  ) => ({
+    registration_open: DATE_NOT_PRINTED,
+    registration_close: close,
+    fee_state: "stated",
+    fee_basis: "per_person",
+    fee_waves: waves,
+  });
+
+  const readWith = async (
+    competitionId: string,
+    cabang: Record<string, unknown>,
+    caption = CAPTION,
+  ) => {
+    const answered = answerWith({ cabang: [cabang] });
+    state.create.mockResolvedValue(replyWithAnswer(answered));
+    const answer = await readManual(competitionId, { caption });
+    expect(answer.status).toBe(200);
+    return answer.body;
+  };
+
+  it("the form gets both prices and the later close of a free and a paid way", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const cabang = pricedCabang(
+        dayOf(1, 2099),
+        priceUntil("Gratis", 0, 1, 2099),
+        priceUntil("VIP", 25_000, 2, 2099),
+      );
+
+      const body = await readWith(competitionId, cabang);
+
+      const [category] = body.proposal.categories;
+      expect(category.feeWaves).toEqual([
+        { name: "Gratis", amount: 0, endsOn: "2099-01-01" },
+        { name: "VIP", amount: 25_000, endsOn: "2099-01-02" },
+      ]);
+      expect(category.registrationEnd).toEqual({ date: "2099-01-02", time: null });
+    });
+  });
+
+  it("the form is told that every price has ended while registration is open", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const early = priceUntil("Early Bird", 50_000, 1, 2020);
+      const normal = priceUntil("Normal", 75_000, 2, 2020);
+
+      const ended = await readWith(competitionId, pricedCabang(dayOf(20, 2099), early, normal));
+      const stillOne = await readWith(
+        competitionId,
+        pricedCabang(dayOf(20, 2099), early, priceUntil("Normal", 75_000, 2, 2099)),
+      );
+      const closed = await readWith(competitionId, pricedCabang(dayOf(3, 2020), early, normal));
+      const free = await readWith(competitionId, {
+        registration_open: DATE_NOT_PRINTED,
+        registration_close: dayOf(20, 2099),
+      });
+
+      expect(ended.pricesOver).toEqual([{ cabangTitle: null, lastDay: "2020-01-02" }]);
+      expect(stillOne.pricesOver).toEqual([]);
+      expect(closed.pricesOver).toEqual([]);
+      expect(free.pricesOver).toEqual([]);
+    });
+  });
+
+  it("the form is told a rank the caption names and no prize holds", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const caption = "Hadiah: Juara 1, 2, 3, Harapan 1 dan 2";
+      const first = { title: "Juara 1", text: "Rp 1.000.000" };
+      const hope = { title: "Juara Harapan 1", text: "Sertifikat" };
+
+      const missing = await readWith(competitionId, { prizes: [first] }, caption);
+      const named = await readWith(competitionId, { prizes: [first, hope] }, caption);
+
+      expect(missing.ranksNotInPrizes).toEqual(["Harapan 1"]);
+      expect(named.ranksNotInPrizes).toEqual([]);
+    });
+  });
+
   it("proposes a space for a NUL and for half of a character of two units", async () => {
     await inRollback(async (tx) => {
       stageAs(await seedUser(tx, "pengunggah"));

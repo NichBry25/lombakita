@@ -206,11 +206,20 @@ export const READING_INSTRUCTION =
   "Give each cabang the label the post prints for that lomba, for example Lomba Esai or Lomba " +
   "Poster, and use competition_name as a cabang title only when the post prints no label of its " +
   "own. " +
-  "Give one cabang for each separately named competition or level. Several prices of one " +
+  "Give one cabang for each separately named competition, for example an essay competition and " +
+  "a poster competition. School levels, age groups or groups of people of one competition, such " +
+  "as SD, SMP and SMA or Mahasiswa and Umum, are one cabang when they share the registration " +
+  "link, the dates and the prizes: give that cabang all their audiences and name the levels in " +
+  "description. Give each of them a cabang of its own only when one of those facts differs " +
+  "between them. Several prices of one " +
   "competition, such as Early Bird and Normal or Pelajar and Umum, are rows of fee_waves of one " +
   "cabang and never a reason for a second cabang. " +
-  "Pelajar and Umum are two cabang only when the post gives each of them a competition of its " +
-  "own. " +
+  "When the post offers a free way and a paid way to join one competition, such as Gratis and " +
+  "VIP, fee_state is stated and fee_waves holds both: the free way with the amount 0 and the " +
+  "paid way with its amount, each with its name and its own last day. registration_close is " +
+  "then the later of the two last days. When each way has a registration link of its own, give " +
+  "the link of the free way in registration_link and write the name and the link of the paid " +
+  "way in registration_instructions. " +
   "Write every fee as whole rupiah in digits. " +
   "In each row of fee_waves give name as the post prints it for that price, for example Early " +
   "Bird, Gelombang 1 or Pelajar, and leave it empty when the post prints none. Give until only " +
@@ -243,13 +252,18 @@ export const READING_INSTRUCTION =
   "your own plain sentences, in the language of the post, in the order to do it: the conditions " +
   "first, then every other way than the first one with all it needs, such as the address of the " +
   "email and its subject. It may hold an email address, a phone number, an account name and a " +
-  "link that the post states as part of registering. Leave it empty when the first way is a link " +
-  "and the post states no condition. Never write there the price, a date or what the lomba is. " +
+  "link that the post states as part of registering. Leave it empty when the first way is a link, " +
+  "the post states no condition and no paid way has a registration link of its own. Never write " +
+  "there the price, a date or what the lomba is. " +
   "Keep it under 1000 characters, with no emoji and no list marks. " +
   "In guidebooks give every guidebook link the post prints, once for the whole post, with the " +
   "name the post gives it, and one line for every guidebook section. " +
-  "Give each cabang the audience the post states in its own words, for example SMA/SMK, " +
-  "mahasiswa or umum, also when the post states it once for the whole competition. " +
+  "Give each cabang every audience the post states, also when the post states it once for the " +
+  "whole competition, and never one it does not state. Umum alone is umum alone. Pelajar or " +
+  "siswa without a level is sd, smp and sma_smk. The English word students without a level is " +
+  "sma_smk and mahasiswa. Teachers, lecturers, researchers and professionals are umum. Leave " +
+  "audience empty when the post does not state who can join. Write in description every class, " +
+  "age, semester or faculty the post asks of participants, as the post prints it. " +
   "Give team_min and team_max when the post prints a team size, and 0 for each one it does not " +
   "print. " +
   "In stages give one line for every other date the post prints for the competition, such as a " +
@@ -259,7 +273,12 @@ export const READING_INSTRUCTION =
   "price. Another event on the same day, such as a final on the day of the announcement, is a " +
   "stage. Name the day of the event Pelaksanaan when the post prints no name for it. Give at " +
   "most 15 lines, and never write a link or a phone number in a name. " +
-  "Give each cabang's submission deadline and result date when the source states them. " +
+  "submission_deadline is the last day on which every participant must hand in the first work " +
+  "the post asks for. A later work that only finalists or a next round hand in is a stage and " +
+  "never submission_deadline. result_date is the day on which the winners are announced. The " +
+  "day on which finalists, semifinalists or those who pass a round are announced is a stage and " +
+  "never result_date. An announcement that does not say whom it is for, such as Pengumuman, is " +
+  "result_date. " +
   "Give city as the post prints the place, the city or the full address with the name of the " +
   "building, under 300 characters, without a link or a phone number. A platform such as Zoom is " +
   "no place. " +
@@ -273,7 +292,9 @@ export const READING_INSTRUCTION =
   "Give prizes as one row for each rank or group the post names, in the order of the post: " +
   "title is the rank or group as the post names it, for example Juara 1, Juara Harapan or Juara " +
   "Favorit, and text is what it receives, as the post states it, with an amount of money written " +
-  "as the post prints it, for example Rp 1.000.000. Write what every participant receives as a " +
+  "as the post prints it, for example Rp 1.000.000. Gather the ranks from every source: a rank " +
+  "that stands only in the caption is a row too. Write a list such as Juara 1, 2, 3, Harapan 1 " +
+  "dan 2 as one row for each rank. Write what every participant receives as a " +
   "row of its own with the title Semua peserta. Use the title Total hadiah for a total the post " +
   "prints, and the title Hadiah when the post states a prize and names no rank or group for it. " +
   "Give each cabang the prizes that hold for it, also when the post states them once for the " +

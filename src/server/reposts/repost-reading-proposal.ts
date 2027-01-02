@@ -23,7 +23,7 @@ import {
   isFreeOrThrowawayEmailDomain,
   registrableDomainOf,
 } from "@/server/host-trust/email-domain";
-import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
+import { isPromoWebsite, organiserHandleOf } from "@/server/instagram-worker/instagram-promo-site";
 import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import {
   MAX_MONEY_AMOUNT,
@@ -643,13 +643,19 @@ export const datesOf = (
     .filter((date) => date !== null)
     .sort();
 
+/** The organiser's own account as the post prints its handle, with an @ in front, or "" for none. */
+export const organiserAccountOf = (lomba: JsonObject): string => {
+  const handle = organiserHandleOf(lomba);
+  return handle === null ? "" : `@${handle}`;
+};
+
 const lombaBody = (lomba: JsonObject): JsonObject => {
   const body: JsonObject = {};
   putIfPresent(body, "title", textOf(lomba.competition_name));
   putIfPresent(body, "organizerDisplayName", textOf(lomba.organizer_name));
   const websiteAddress = websiteAddressOf(textOf(lomba.organizer_website));
   putIfPresent(body, "organizerWebsiteUrl", withDotsForHostStars(websiteAddress));
-  putIfPresent(body, "sourceAccount", textOf(lomba.source_account));
+  putIfPresent(body, "sourceAccount", organiserAccountOf(lomba));
   return body;
 };
 

@@ -69,10 +69,12 @@ import {
   namedCabangNote,
   NO_REGISTRATION_WAY_NOTE,
   NUMBER_LINK_NOTE,
+  pricesOverNote,
   PROMO_LINK_REMOVED_NOTE,
   promoNamedNotesOf,
   QR_LINK_NOTE,
   QR_UNREAD_NOTE,
+  ranksNotInPrizesNote,
   SEVERAL_REGISTRATION_WAYS_NOTE,
   unclearRegistrationNote,
   UNREAD_FEE_AMOUNT_NOTE,
@@ -112,6 +114,7 @@ import {
   type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
 import { ReadingCapReached, readPromoPostInMemory } from "@/server/reposts/repost-reading-service";
+import { pricesOverSince, ranksNotInPrizes } from "@/server/reposts/repost-reading-warnings";
 import {
   withoutSettledQrChecks,
   withRegistrationWays,
@@ -404,8 +407,9 @@ type DraftPlan = InstagramSource & {
   answerNotes: string[];
   // What the answer holds that the reading of it does not.
   leftOut: LeftOutEntry[];
-  // Held in memory only, for the website the caption prints.
+  // Held in memory only, for the website and the ranks the caption prints.
   caption: string;
+  now: Date;
 };
 
 // One cabang on its way into the draft, with the ways the post gives to register for it, where its
@@ -552,6 +556,17 @@ const withContradictionNotes = (registration: CabangRegistration): CabangRegistr
   return { ...registration, notes: [...notes, ...contradictionNotesOf(cabang)] };
 };
 
+const withPricesOverNote = (registration: CabangRegistration, now: Date): CabangRegistration => {
+  const lastDay = pricesOverSince(registration.cabang, now);
+  if (lastDay === null) return registration;
+  return { ...registration, notes: [...registration.notes, pricesOverNote(lastDay)] };
+};
+
+const rankNotesOf = (caption: string, categories: RepostCabangInput[]): string[] => {
+  const ranks = ranksNotInPrizes(caption, categories);
+  return ranks.length === 0 ? [] : [ranksNotInPrizesNote(ranks)];
+};
+
 const withLeftOutNotes = (
   registration: CabangRegistration,
   leftOut: LeftOutEntry[],
@@ -610,6 +625,7 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
     .map(withDecidedValueNotes)
     .map(withUnreadFeeNote)
     .map(withContradictionNotes)
+    .map((registration) => withPricesOverNote(registration, plan.now))
     .map((registration, position) => withLeftOutNotes(registration, leftOut, position));
   const categories = settled.map((registration) => registration.cabang);
   const isFilledCabang = settled.map(
@@ -627,7 +643,8 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
   const guidebookLinkNotes = promoGuidebookNotesOf(visible, filtered, fill.guidebooks);
   const linkNotes = [...guidebookLinkNotes, ...promoWebsiteNotesOf(plan.answer)];
   const lombaNotes = [...fill.notes, ...leftOutNotesAt(leftOut, null)];
-  const draftNotes = [...lombaNotes, ...linkNotes, ...plan.answerNotes];
+  const rankNotes = rankNotesOf(plan.caption, categories);
+  const draftNotes = [...lombaNotes, ...linkNotes, ...rankNotes, ...plan.answerNotes];
   // Rewritten after the website is chosen, so that a link not written plainly still gives none.
   return {
     input: withPlainLinkHosts(withOrganiserWebsite(withLinks, website)),
@@ -963,6 +980,7 @@ const draftPlanOf = (run: PostRun, read: PostReading, draft: DraftReading): Draf
     answerNotes,
     leftOut: readingLeftOutOf(answer, read.yearReference, reading),
     caption: run.post.caption,
+    now: run.context.now,
   };
 };
 
