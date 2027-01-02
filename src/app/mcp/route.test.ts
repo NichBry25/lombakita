@@ -142,6 +142,19 @@ const callTool = async (
   headers: Record<string, string> = {},
 ): Promise<Reply> => readReply(await POST(toolCallRequest(address, toolName, input, headers)));
 
+const CARD_URI = "ui://lombakita/repost-poster.html";
+
+// A request of the newer protocol with no token and no session.
+const sendWithoutPerson = async (
+  method: string,
+  params: Message = {},
+  name?: string,
+): Promise<Reply> => {
+  const body = JSON.stringify(modernMessage(method, params));
+  const request = postRequest(body, "203.0.113.61", modernHeaders(method, name));
+  return readReply(await POST(request));
+};
+
 const search = (address: string, input: Message = {}, headers: Record<string, string> = {}) =>
   callTool(address, "search_competitions", input, headers);
 
@@ -481,6 +494,52 @@ describe("the MCP address", () => {
       const message = { ...legacyCall(undefined), id: sentId };
       const reply = await send("203.0.113.53", message, calls[0]!.headers);
       expect(reply).toEqual(refusalOf(answeredId, -32602, wrongShape));
+    }
+  });
+
+  it("lists one resource and reads it without a person", async () => {
+    const params = {
+      protocolVersion: LEGACY_VERSION,
+      capabilities: {},
+      clientInfo: { name: "test", version: "1" },
+    };
+    const start = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params });
+    const initialized = await readReply(await POST(postRequest(start, "203.0.113.60")));
+    const card = { uri: CARD_URI, mimeType: "text/html;profile=mcp-app" };
+
+    const listed = await sendWithoutPerson("resources/list");
+    const read = await sendWithoutPerson("resources/read", { uri: CARD_URI }, CARD_URI);
+
+    expect(initialized.body.result.capabilities).toHaveProperty("resources");
+    expect(listed.status).toBe(200);
+    expect(listed.body.result.resources).toEqual([{ ...card, name: "repost-poster.html" }]);
+    expect(read.status).toBe(200);
+    expect(read.body.result.contents).toHaveLength(1);
+    const [contents] = read.body.result.contents;
+    expect(contents).toMatchObject(card);
+    expect(contents.text).toContain("Memuat poster");
+    expect(contents._meta.ui).toEqual({
+      csp: { resourceDomains: [new URL(resolveSiteOrigin()).origin] },
+      prefersBorder: true,
+    });
+  });
+
+  it("refuses every other resource address", async () => {
+    const others = [
+      "ui://lombakita/repost-poster.htm",
+      `${CARD_URI}?n=1`,
+      "ui://lombakita/",
+      "file:///etc/passwd",
+    ];
+
+    for (const uri of others) {
+      const read = await sendWithoutPerson("resources/read", { uri }, uri);
+
+      expect(read.body.result, uri).toBeUndefined();
+      expect(read.body.error, uri).toMatchObject({
+        code: -32602,
+        message: `Resource not found: ${uri}`,
+      });
     }
   });
 

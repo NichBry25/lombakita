@@ -5,6 +5,8 @@ assertServerOnly("server/mcp/chat-poster-picture");
 import sharp from "sharp";
 import { MAX_STORED_IMAGE_INPUT_PIXELS } from "@/server/reposts/repost-stored-image";
 
+export const CHAT_POSTER_MIME_TYPE = "image/jpeg";
+
 // A tool answer holds a limited number of characters, and the text of the answer needs its part.
 const MAX_CHAT_POSTER_BASE64_LENGTH = 135_500;
 

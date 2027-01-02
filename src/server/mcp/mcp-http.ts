@@ -15,6 +15,7 @@ import { extractClientIp } from "@/server/auth/client-ip";
 import { accountPageUrls } from "@/server/mcp/account-pages";
 import { MCP_TOOL_LISTING } from "@/server/mcp/mcp-tools";
 import { toolPersonOf } from "@/server/mcp/personal-tool-gate";
+import { listPosterCardResources, readPosterCardResource } from "@/server/mcp/poster-card";
 import { refuseMalformedToolCall, runToolCall } from "@/server/mcp/run-tool-call";
 import { TIME_RULE } from "@/server/mcp/time-rule";
 
@@ -50,11 +51,16 @@ const buildMcpServer = ({ requestInfo, authInfo }: McpRequestContext): Server =>
   const person = toolPersonOf(authInfo);
   const server = new Server(
     { name: "lombakita", version: "1.0.0" },
-    { capabilities: { tools: {} }, instructions: buildInstructions() },
+    { capabilities: { tools: {}, resources: {} }, instructions: buildInstructions() },
   );
   server.setRequestHandler("tools/list", async () => ({ tools: MCP_TOOL_LISTING }));
   server.setRequestHandler("tools/call", ({ params }) =>
     runToolCall(params.name, params.arguments, clientIp, person),
+  );
+  // The card page is the same for everybody, so neither request asks for a person.
+  server.setRequestHandler("resources/list", async () => listPosterCardResources());
+  server.setRequestHandler("resources/read", async ({ params }) =>
+    readPosterCardResource(params.uri),
   );
   return server;
 };
