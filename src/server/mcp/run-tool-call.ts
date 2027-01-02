@@ -18,7 +18,7 @@ import { answerCopyKey, readAnswerCopy, storeAnswerCopy } from "@/server/mcp/ans
 import { toCheckedAnswer, toSentAnswer, type SentAnswer } from "@/server/mcp/checked-answer";
 import { isToolDisabled } from "@/server/mcp/disabled-tools";
 import { callerGroupOf, checkMcpCallLimit } from "@/server/mcp/mcp-call-limit";
-import { MCP_TOOLS, MCP_TOOL_NAMES, type McpTool } from "@/server/mcp/mcp-tools";
+import { MCP_TOOLS, MCP_TOOL_NAMES, type McpTool, type ToolImage } from "@/server/mcp/mcp-tools";
 import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
 import {
   invalidInputError,
@@ -49,7 +49,7 @@ type CallOutcome = {
   isRecorded?: true;
 };
 
-type CheckedRun = { error: ToolError } | (SentAnswer & { isRecorded?: true });
+type CheckedRun = { error: ToolError } | (SentAnswer & { isRecorded?: true; image?: ToolImage });
 
 const toTextContent = (body: Record<string, unknown>): CallToolResult["content"] => [
   { type: "text", text: JSON.stringify(body) },
@@ -63,8 +63,19 @@ const refused = (error: ToolError): CallOutcome => ({
   fromCopy: false,
 });
 
-const answered = (answer: Record<string, unknown>, fromCopy: boolean): CallOutcome => ({
-  result: { content: toTextContent(answer), structuredContent: answer, isError: false },
+const toImageContent = (image: ToolImage | undefined): CallToolResult["content"] =>
+  image === undefined ? [] : [{ type: "image", ...image }];
+
+const answered = (
+  answer: Record<string, unknown>,
+  fromCopy: boolean,
+  image?: ToolImage,
+): CallOutcome => ({
+  result: {
+    content: [...toTextContent(answer), ...toImageContent(image)],
+    structuredContent: answer,
+    isError: false,
+  },
   outcome: "ok",
   fromCopy,
 });
@@ -99,7 +110,7 @@ const runAndCheck = async (
   if ("error" in run) return run;
   // A recorded run is committed by now, so a failed check here could not undo its write.
   if (run.isRecorded) return { ...toSentAnswer(run.answer), isRecorded: true };
-  return toCheckedAnswer(tool.outputSchema, run.answer);
+  return { ...toCheckedAnswer(tool.outputSchema, run.answer), image: run.image };
 };
 
 const answerFromRun = async (
@@ -109,7 +120,7 @@ const answerFromRun = async (
 ): Promise<CallOutcome> => {
   const run = await runAndCheck(tool, input, person);
   if ("error" in run) return refused(run.error);
-  return { ...answered(run.answer, false), isRecorded: run.isRecorded };
+  return { ...answered(run.answer, false, run.image), isRecorded: run.isRecorded };
 };
 
 // A copy is given to anybody who sends the same input, so the run is told of no person.

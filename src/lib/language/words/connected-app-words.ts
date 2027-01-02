@@ -109,7 +109,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
     },
     permissions: {
       repost_details:
-        "membaca keterangan, cara mendaftar, link pendaftaran, dan kontak panitia info lomba",
+        "membaca keterangan, cara mendaftar, link pendaftaran, kontak panitia, dan poster info lomba",
       competitions_view:
         "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan status karya dan berkasnya",
       competitions_draft:
@@ -191,7 +191,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
     },
     permissions: {
       repost_details:
-        "read the description, how to register, the registration link and the organizer's contacts of reposted competitions",
+        "read the description, how to register, the registration link, the organizer's contacts and the posters of reposted competitions",
       competitions_view:
         "see the competitions you manage, drafts included, and the names of participants and teams, team sizes, the time and status of their registration, and the status of their submissions and files",
       competitions_draft:

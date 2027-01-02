@@ -119,9 +119,9 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.21</span>");
+    expect(english).toContain("<span>Version 2.22</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
-    expect(english).toContain("<span>Updated 1 January 2027</span>");
+    expect(english).toContain("<span>Updated 2 January 2027</span>");
   });
 
   it("says that the Indonesian and the English text are equally binding", () => {
@@ -194,8 +194,8 @@ describe("the privacy policy in English", () => {
     expect(sectionOf("penerima-data")).toContain(
       "when you use the AI Fill button,</li><li>Anthropic, if you connect Claude to your " +
         "account. What Claude reads with your permission is sent to Anthropic. This is the " +
-        "description, how to register, the registration link and the committee contacts of " +
-        "competition information, and, if you are an organizer, the competitions you manage " +
+        "description, how to register, the registration link, the committee contacts and the " +
+        "posters of competition information, and, if you are an organizer, the competitions you manage " +
         "and, for each of them, the names of participants and teams, team sizes, the time and " +
         "status of registrations, and the status of submissions and files. If you allow it, " +
         "the data on your saved competitions and registrations is sent too, as described " +
@@ -215,6 +215,9 @@ describe("the privacy policy in English", () => {
       "<p><strong>Count of contact lists.</strong> We count how often a list of committee " +
         "contacts is asked for through Claude for your account, because the limit is 50 a day. " +
         "The count does not name the competitions and lasts 24 hours.</p>" +
+        "<p><strong>Count of posters.</strong> We also count how often a poster of competition " +
+        "information is asked for through Claude for your account, because the limit is 50 a " +
+        "day. The count does not name the competitions and lasts 24 hours.</p>" +
         "<p><strong>Backups.</strong>",
     );
     expect(sectionOf("sesi-masuk")).toContain(
@@ -225,8 +228,8 @@ describe("the privacy policy in English", () => {
         "app, its result and its time, not the content of your questions.</p>",
     );
     expect(sectionOf("info-lomba-pihak-lain")).toContain(
-      "When a user has connected Claude to their account, Claude can read that contact, and its " +
-        "content is sent to Anthropic.",
+      "When a user has connected Claude to their account, Claude can read that contact and the " +
+        "posters that show it, and their content is sent to Anthropic.",
     );
   });
 

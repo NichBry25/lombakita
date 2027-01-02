@@ -481,3 +481,52 @@ describe("a call of a tool that writes", () => {
     expect(runDraftTool).toHaveBeenCalledTimes(1);
   });
 });
+
+const PICTURE_DATA = "R0FNQkFSUkFIQVNJQQ==";
+const PICTURE = { data: PICTURE_DATA, mimeType: "image/jpeg" } as const;
+
+const readADraft = () => runToolCall("read_a_draft", {}, ADDRESS, person);
+
+describe("a call of a tool that answers with a picture", () => {
+  it("puts the picture of a tool behind its text", async () => {
+    runDraftTool.mockResolvedValue({ answer: { saved: true }, image: PICTURE });
+
+    const result = await readADraft();
+
+    expect(result.content).toEqual([
+      { type: "text", text: JSON.stringify({ saved: true }) },
+      { type: "image", data: PICTURE_DATA, mimeType: "image/jpeg" },
+    ]);
+    expect(textOf(result)).not.toContain(PICTURE_DATA);
+    expect(result.structuredContent).toEqual({ saved: true });
+    expect(JSON.stringify(result.structuredContent)).not.toContain(PICTURE_DATA);
+  });
+
+  it("logs and records a call with a picture without the picture", async () => {
+    runDraftTool.mockResolvedValueOnce({ answer: { saved: true }, image: PICTURE });
+    // A failed check of the answer is what writes an error report for a run that has a picture.
+    runDraftTool.mockResolvedValueOnce({ answer: { saved: "no" }, image: PICTURE });
+
+    await readADraft();
+    const failed = await readADraft();
+
+    expect(errorCodeOf(failed)).toBe("temporarily_unavailable");
+    expect(JSON.stringify(failed)).not.toContain(PICTURE_DATA);
+    expect(reportUnexpectedErrorWithoutText).toHaveBeenCalledTimes(1);
+    expect(recordConnectedAppCall).toHaveBeenCalledTimes(2);
+    const written = JSON.stringify([
+      vi.mocked(logger.info).mock.calls,
+      vi.mocked(logger.warn).mock.calls,
+      reportUnexpectedErrorWithoutText.mock.calls,
+      recordConnectedAppCall.mock.calls,
+    ]);
+    expect(written).not.toContain(PICTURE_DATA);
+    expect(redisState.texts.size).toBe(0);
+  });
+
+  it("a tool without a picture answers as before", async () => {
+    const result = await readADraft();
+
+    expect(result.content).toEqual([{ type: "text", text: JSON.stringify({ saved: true }) }]);
+  });
+});

@@ -18,6 +18,7 @@ import postgres from "postgres";
 import sharp from "sharp";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/server/db/schema";
+import { findPublicRepostPosterAt } from "@/server/competitions/competition-poster-view";
 import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
@@ -1129,6 +1130,115 @@ describeDb("the poster route of a staff repost (real database)", () => {
         contentType: "image/png",
         fileName: "poster-2.png",
       });
+    });
+  });
+});
+
+// ── The poster at one place, for the connector ───────────────────────────────────────────────
+
+describeDb("the poster of a repost at one place", () => {
+  const stageRepostWithPosters = async (count: number) => {
+    const competitionId = await createDraft();
+    const imageIds: string[] = [];
+    for (let attached = 0; attached < count; attached += 1) {
+      const bytes = await coloredPng(600, 400);
+      imageIds.push(await attachThrough(STAFF_ROUTES, competitionId, bytes));
+    }
+    return { competitionId, imageIds };
+  };
+
+  const posterAt = async (competitionId: string, place: number) =>
+    findPublicRepostPosterAt(competitionId, place);
+
+  const NOTHING = { posterCount: 0, poster: null };
+
+  it("finds the poster at each place and counts them", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const { competitionId, imageIds } = await stageRepostWithPosters(3);
+      await publishRepost(competitionId);
+
+      for (const [index, imageId] of imageIds.entries()) {
+        const r2Key = await r2KeyOf(imageId);
+        const found = await posterAt(competitionId, index + 1);
+
+        expect(found.posterCount).toBe(3);
+        expect(found.poster).toMatchObject({ imageId, r2Key });
+      }
+    });
+  });
+
+  it("gives no poster past the last one", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const { competitionId } = await stageRepostWithPosters(2);
+      await publishRepost(competitionId);
+      const withNone = await createDraft();
+      await publishRepost(withNone);
+
+      expect(await posterAt(competitionId, 3)).toEqual({ posterCount: 2, poster: null });
+      expect(await posterAt(withNone, 1)).toEqual(NOTHING);
+    });
+  });
+
+  it("gives nothing of a hosted competition", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await stageHostedCompetition(tx);
+      await attachHostedPoster(competitionId, await coloredPng(600, 400));
+
+      expect(await posterAt(competitionId, 1)).toEqual(NOTHING);
+    });
+  });
+
+  it("gives nothing of a draft, a taken-down repost, a deleted one and the repost of a suspended workspace", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const draft = await stageRepostWithPosters(1);
+      // Only a draft can be deleted, so the deleted repost is a draft that carried a poster.
+      const deleted = await stageRepostWithPosters(1);
+      const removed = await replyOf(
+        await deleteRoute(jsonRequest("DELETE"), paramsOf(deleted.competitionId)),
+      );
+      expect(removed.status).toBe(200);
+      const takenDown = await stageRepostWithPosters(1);
+      await publishRepost(takenDown.competitionId);
+      expect((await posterAt(takenDown.competitionId, 1)).posterCount).toBe(1);
+      const taken = await replyOf(
+        await takedownRoute(
+          jsonRequest("POST", { reason: "Lomba dibatalkan." }),
+          paramsOf(takenDown.competitionId),
+        ),
+      );
+      expect(taken.status).toBe(200);
+      const suspended = await stageRepostWithPosters(1);
+      await publishRepost(suspended.competitionId);
+      expect((await posterAt(suspended.competitionId, 1)).posterCount).toBe(1);
+
+      expect(await posterAt(draft.competitionId, 1)).toEqual(NOTHING);
+      expect(await posterAt(deleted.competitionId, 1)).toEqual(NOTHING);
+      expect(await posterAt(takenDown.competitionId, 1)).toEqual(NOTHING);
+      // Planted directly: no route in this file suspends a workspace.
+      await tx
+        .update(schema.institutions)
+        .set({ suspendedAt: new Date() })
+        .where(eq(schema.institutions.id, await houseWorkspaceIdOf(tx)));
+      expect(await posterAt(suspended.competitionId, 1)).toEqual(NOTHING);
+    });
+  });
+
+  it("marks only the first poster as first", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const { competitionId } = await stageRepostWithPosters(3);
+      await publishRepost(competitionId);
+
+      const firstness: boolean[] = [];
+      for (const place of [1, 2, 3]) {
+        const { poster } = await posterAt(competitionId, place);
+        firstness.push(poster!.isFirst);
+      }
+
+      expect(firstness).toEqual([true, false, false]);
     });
   });
 });

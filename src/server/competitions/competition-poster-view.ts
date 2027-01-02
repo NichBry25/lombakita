@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/competition-poster-view");
 
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { buildContentDisposition } from "@/lib/recruiter-verification/verification-document";
 import { REPOST_IMAGE_EXTENSIONS } from "@/lib/reposts/repost-image-rules";
 import { buildPublicVisibilityCondition } from "@/server/competitions/competition-public-service";
@@ -48,6 +48,47 @@ export const findPublicPoster = async (
     )
     .limit(1);
   return row ?? null;
+};
+
+export type PublicRepostPosterAt = {
+  posterCount: number;
+  // isFirst is true only for the poster stored at position 0, the one the share image shows.
+  poster: { imageId: string; r2Key: string; isFirst: boolean } | null;
+};
+
+/**
+ * The poster at one place, counted from 1 in the order of position, and how many posters there
+ * are. A competition that is not publicly visible, or is hosted, has none. It reads nothing about
+ * the viewer: a poster still needs a signed-in viewer.
+ */
+export const findPublicRepostPosterAt = async (
+  competitionId: string,
+  place: number,
+  db: Database = getDb(),
+): Promise<PublicRepostPosterAt> => {
+  const rows = await db
+    .select({
+      imageId: competitionImages.id,
+      r2Key: competitionImages.r2Key,
+      position: competitionImages.position,
+    })
+    .from(competitionImages)
+    .innerJoin(competitions, eq(competitions.id, competitionImages.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(
+      and(
+        eq(competitions.id, competitionId),
+        buildPublicVisibilityCondition(),
+        ne(competitions.channel, "hosted"),
+      ),
+    )
+    .orderBy(asc(competitionImages.position));
+
+  const posterCount = rows.length;
+  const row = rows[place - 1];
+  if (!row) return { posterCount, poster: null };
+  const { imageId, r2Key, position } = row;
+  return { posterCount, poster: { imageId, r2Key, isFirst: position === 0 } };
 };
 
 /**

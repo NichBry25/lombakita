@@ -20,13 +20,21 @@ import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
 import { saveCompetitionTool } from "@/server/mcp/save-competition-tool";
 import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
 import { setDraftCabangTool } from "@/server/mcp/set-draft-cabang-tool";
+import { showRepostPosterTool } from "@/server/mcp/show-repost-poster-tool";
 import { TIME_RULE } from "@/server/mcp/time-rule";
 import type { ToolError } from "@/server/mcp/tool-error";
 import { unsaveCompetitionTool } from "@/server/mcp/unsave-competition-tool";
 import { updateCompetitionDraftTool } from "@/server/mcp/update-competition-draft-tool";
 
+// A picture that goes out beside the answer and is never part of it.
+export type ToolImage = { data: string; mimeType: "image/jpeg" };
+
 // isRecorded: the run has checked its answer against outputSchema and written its own call row.
-export type ToolRunResult = { answer: unknown; isRecorded?: true } | { error: ToolError };
+// A recorded run hands back no picture.
+export type ToolRunResult =
+  | { answer: unknown; isRecorded?: never; image?: ToolImage }
+  | { answer: unknown; isRecorded: true; image?: never }
+  | { error: ToolError };
 
 export type McpTool<Input = unknown> = {
   name: string;
@@ -42,6 +50,8 @@ export type McpTool<Input = unknown> = {
   requiredScope: ConnectedAppScope | null;
   // What the listing says about the effects of a call. Left out for a tool that only reads.
   annotations?: Tool["annotations"];
+  // The address of the card that a chat shows for an answer. Left out for a tool without one.
+  cardUri?: string;
   // `input` has passed inputSchema. `person` is given to a tool that needs one.
   run(input: Input, person?: ToolPerson | null): Promise<ToolRunResult>;
 };
@@ -50,6 +60,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   searchCompetitionsTool,
   readCompetitionTool,
   readRepostDetailsTool,
+  showRepostPosterTool,
   listMyCompetitionsTool,
   readMyCompetitionTool,
   listParticipantsTool,
@@ -112,6 +123,7 @@ const toToolListing = (tool: McpTool): Tool => {
     // Clients of the older protocol need "object" at the root, also on a union of shapes.
     outputSchema: { ...outputJsonSchema, type: "object" } as Tool["outputSchema"],
     annotations: tool.annotations ?? READ_ONLY_ANNOTATIONS,
+    ...(tool.cardUri === undefined ? {} : { _meta: { ui: { resourceUri: tool.cardUri } } }),
   };
 };
 

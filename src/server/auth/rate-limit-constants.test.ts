@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   ACCOUNT_LANGUAGE_RATE_LIMIT,
   CONNECTED_APP_CONTACTS_LIMIT,
+  CONNECTED_APP_POSTERS_LIMIT,
   MCP_CLAUDE_ALERT,
   MCP_CLAUDE_CALL_LIMIT,
   MCP_CLAUDE_HALF_LIMIT,
@@ -26,6 +27,16 @@ describe("the contact list limit of a connected app", () => {
       limit: 50,
       windowSeconds: 86400,
       keyPrefix: "rl:connected-app-contacts:",
+    });
+  });
+});
+
+describe("the poster limit of a connected app", () => {
+  it("allows 50 posters in 24 hours per account", () => {
+    expect(CONNECTED_APP_POSTERS_LIMIT).toEqual({
+      limit: 50,
+      windowSeconds: 86400,
+      keyPrefix: "rl:connected-app-posters:",
     });
   });
 });
