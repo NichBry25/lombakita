@@ -41,6 +41,8 @@ type AiFillWords = {
   notFilledInHeading: string;
   notFilledInHelp: string;
   yearNotPrinted: string;
+  pricesOver: (lastDay: string) => string;
+  ranksNotInPrizes: (ranks: string) => string;
   checkNotes: Record<ReadingCheckReason, string>;
   imageCutOff: string;
   qrOnly: string;
@@ -124,6 +126,9 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     notFilledInHeading: "Tidak bisa diisi otomatis",
     notFilledInHelp: "Terbaca di sumbernya, tetapi tidak bisa disimpan. Periksa dan isi sendiri.",
     yearNotPrinted: "Tahun ini tidak tercetak, periksa",
+    pricesOver: (lastDay) =>
+      `Semua harga sudah lewat (terakhir sampai ${lastDay}), tetapi pendaftaran masih dibuka. Cek harga yang berlaku sekarang.`,
+    ranksNotInPrizes: (ranks) => `Ada di keterangan, tetapi tidak ada di hadiah: ${ranks}`,
     checkNotes: {
       sources_differ: "Perlu dicek: sumber berbeda",
       not_stated: "Perlu dicek: tidak disebut di sumber",
@@ -219,6 +224,9 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     notFilledInHelp:
       "Read in the source, but it cannot be saved. Check it and fill it in yourself.",
     yearNotPrinted: "The year is not printed, please check",
+    pricesOver: (lastDay) =>
+      `Every price has ended (the last on ${lastDay}), but registration is still open. Check the current price.`,
+    ranksNotInPrizes: (ranks) => `In the caption, but not in the prizes: ${ranks}`,
     checkNotes: {
       sources_differ: "Needs a check: the sources differ",
       not_stated: "Needs a check: not stated in the sources",

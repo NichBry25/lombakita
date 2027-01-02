@@ -6584,4 +6584,84 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       ]);
     });
   });
+
+  const statedPrices = (...waves: Array<Record<string, unknown>>) => ({
+    fee_state: "stated",
+    fee_basis: "per_person",
+    fee_waves: waves,
+  });
+
+  it("makes a draft on the day only the paid way is still open", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, {
+        registration_close: closeOn(1, 12, 2026),
+        ...statedPrices(
+          { name: "Gratis", amount_idr: 0, until: closeOn(1, 12, 2026) },
+          { name: "VIP", amount_idr: 25_000, until: closeOn(5, 12, 2026) },
+        ),
+      });
+      stageAnswer(suffix, { cabang: [cabang] });
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(await workerDraftsOf(tx)).toHaveLength(1);
+      expect(await feeWavesOf(tx, row.id)).toEqual([
+        { name: "Gratis", amount: 0, endsOn: "2026-12-01" },
+        { name: "VIP", amount: 25_000, endsOn: "2026-12-05" },
+      ]);
+      expect(row.registrationEndAt?.toISOString()).toBe("2026-12-05T16:59:00.000Z");
+    });
+  });
+
+  it("tells staff that every price has ended", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(
+        suffix,
+        statedPrices(
+          { name: "Early Bird", amount_idr: 50_000, until: closeOn(1, 12, 2026) },
+          { name: "Normal", amount_idr: 75_000, until: closeOn(2, 12, 2026) },
+        ),
+      );
+      stageAnswer(suffix, { cabang: [cabang] });
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(notesOf(row).notes).toContain(
+        "Semua harga di postingan sudah lewat (terakhir sampai 2 Desember 2026), tetapi " +
+          "pendaftaran masih dibuka. Periksa harga yang berlaku sekarang.",
+      );
+      expect(await feeWavesOf(tx, row.id)).toHaveLength(2);
+    });
+  });
+
+  it("tells staff a rank that stands only in the caption", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const prizes = [{ title: "Juara 1", text: "Uang tunai Rp 1.000.000" }];
+      stageAnswer(suffix, { cabang: [cabangOf(suffix, { prizes })] });
+      const caption = `Info lomba ${suffix}: Juara 1, 2, 3, Harapan 1 dan 2`;
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+      const rankNotes = notesOf(row).notes.filter((note) =>
+        note.startsWith("Ada di caption, tidak ada di hadiah"),
+      );
+      expect(rankNotes).toEqual(["Ada di caption, tidak ada di hadiah: Harapan 1"]);
+    });
+  });
+
+  it("does not fill the website from a maker of QR codes", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const link = `https://canvaqr.com/${suffix}`;
+      stageAnswer(suffix, { cabang: [cabangOf(suffix, { registration_link: link })] });
+
+      const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(cabang?.registrationUrl).toBe(link);
+      expect(row.organizerWebsiteUrl).toBeNull();
+    });
+  });
 });

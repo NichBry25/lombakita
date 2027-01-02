@@ -12,6 +12,7 @@ import type { RepostInput } from "@/server/reposts/repost-fields";
 import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import {
+  longDateOf,
   rupiahOf,
   type LeftOutEntry,
   type LeftOutKind,
@@ -191,6 +192,13 @@ export const promoNamedNotesOf = ({ categories = [], stages = [] }: RepostInput)
   if (named.length === 0) return [];
   return [`${PROMO_NAMED_NOTE_PREFIX}${[...new Set(named)].join(", ")}`];
 };
+
+/** lastDay is YYYY-MM-DD. */
+export const pricesOverNote = (lastDay: string): string =>
+  `Semua harga di postingan sudah lewat (terakhir sampai ${longDateOf(lastDay)}), tetapi pendaftaran masih dibuka. Periksa harga yang berlaku sekarang.`;
+
+export const ranksNotInPrizesNote = (ranks: readonly string[]): string =>
+  `Ada di caption, tidak ada di hadiah: ${ranks.join(", ")}`;
 
 export const captionNotInDraftNote = (parts: readonly string[]): string =>
   withoutInvisibleCharacters(`Ada di caption, tidak ada di draf: ${parts.join(", ")}`);

@@ -1,8 +1,10 @@
-// The promo accounts, and which names, links and sites are theirs. No server-only guard: the reading
-// proposal imports this file, and tests that render components build a proposal.
+// The promo accounts, which names, links and sites are theirs, and which handle names an organiser.
+// No server-only guard: the reading proposal imports this file, and tests that render components
+// build a proposal.
 
 import { getDomain } from "tldts";
 import { isUnderPrivateSuffix } from "@/server/host-trust/email-domain";
+import { isBody } from "@/server/reposts/repost-body-readers";
 import { printedLinksOf, withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 
@@ -20,6 +22,25 @@ const CLEANED_PROMO_ACCOUNTS = PROMO_INSTAGRAM_ACCOUNTS.map(cleanAccountText);
 
 export const isPromoName = (text: string): boolean =>
   CLEANED_PROMO_ACCOUNTS.includes(cleanAccountText(text));
+
+// The house account is never an organiser either.
+const HOUSE_INSTAGRAM_ACCOUNT = "lombakita.app";
+
+const HANDLE_PATTERN = /^[a-z0-9._]{1,30}$/;
+
+const CLEANED_HOUSE_ACCOUNT = cleanAccountText(HOUSE_INSTAGRAM_ACCOUNT);
+
+// A promo account or the house account named as the organiser is no organiser, so it is never named as the draft's source.
+export const organiserHandleOf = (answer: unknown): string | null => {
+  if (!isBody(answer)) return null;
+  const printed = answer.organizer_instagram_handle;
+  if (typeof printed !== "string") return null;
+  const handle = printed.trim().replace(/^@/, "").toLowerCase();
+  if (!HANDLE_PATTERN.test(handle)) return null;
+  if (isPromoName(handle)) return null;
+  if (cleanAccountText(handle) === CLEANED_HOUSE_ACCOUNT) return null;
+  return handle;
+};
 
 const parsedLinkOf = (link: string): URL | null => {
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(link) ? link : `https://${link}`;
