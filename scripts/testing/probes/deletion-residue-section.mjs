@@ -36,13 +36,11 @@ export const probes = [
       'explains — the shape the removed "Survives in part" group left behind',
     files: [PROCEDURE],
     repo: "docs",
-    appliedMarkers: ["`competition_images`, `competition_required_documents`"],
+    appliedMarkers: ["(competition_prizes taken out)"],
+    // The anchor is one table name without its neighbours, so a table added to the group beside it
+    // does not stop the probe.
     mutate: () =>
-      substituteOnce(
-        PROCEDURE,
-        "`competition_categories`, `competition_category_group_links`, `competition_contacts`, `competition_images`, `competition_prizes`, `competition_required_documents`",
-        "`competition_categories`, `competition_category_group_links`, `competition_contacts`, `competition_images`, `competition_required_documents`",
-      ),
+      substituteOnce(PROCEDURE, "`competition_prizes`, ", "(competition_prizes taken out), "),
     // Anchored on the assertion's own sentence, not on a bare failing-case marker: the case name
     // alone would also match the group-by-group comparison two assertions below, which is a
     // different guard and would report this one red for a reason it did not observe.
