@@ -22,6 +22,8 @@ const routeState = vi.hoisted(() => ({
   objectBytes: new Map<string, Uint8Array>(),
   storageReads: [] as string[],
   r2Available: true,
+  // Whether storage throws when a stored object is asked about.
+  storageFails: false,
   scheduled: [] as Array<() => unknown>,
 }));
 
@@ -51,6 +53,7 @@ vi.mock("@/server/storage/r2.client", () => ({
   generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
   headObject: async (fileKey: string) => {
     routeState.storageReads.push(fileKey);
+    if (routeState.storageFails) throw new Error(`Storage did not answer for ${fileKey}`);
     return routeState.storedObjects.get(fileKey) ?? null;
   },
   readObjectHead: async (fileKey: string) => {
@@ -166,6 +169,7 @@ beforeEach(() => {
   routeState.objectBytes.clear();
   routeState.storageReads.length = 0;
   routeState.r2Available = true;
+  routeState.storageFails = false;
   routeState.scheduled.length = 0;
   redisState.counts.clear();
   redisState.texts.clear();
@@ -381,6 +385,19 @@ const inputOf = ({ institutionSlug, slug }: Repost, asked: Body = {}): Body => (
 const showPoster = (person: Person, repost: Repost, asked: Body = {}): Promise<ToolReply> =>
   callAs(person, TOOL, inputOf(repost, asked));
 
+// Runs one call as inside Next.js, and then what the call left for after its answer.
+const runAsInNextJs = async <Answer>(call: () => Promise<Answer>): Promise<Answer> => {
+  vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  routeState.scheduled.length = 0;
+  try {
+    const answer = await call();
+    for (const task of routeState.scheduled) await task();
+    return answer;
+  } finally {
+    vi.unstubAllEnvs();
+  }
+};
+
 const pageUrlOf = ({ institutionSlug, slug }: Repost): string =>
   absoluteSiteUrl(`/competitions/${institutionSlug}/${slug}`);
 
@@ -532,11 +549,14 @@ describeDb("how many posters an account gets", () => {
       const refused = await showPoster(person, repost);
 
       expect(imageBlocksOf(fiftieth)).toHaveLength(1);
+      expect(fiftieth.structuredContent.previewUrl).toBe(await previewUrlOf(tx, repost));
       expect(refused.isError).toBe(false);
       expect(imageBlocksOf(refused)).toEqual([]);
       expect(refused.structuredContent).toMatchObject({
         url: pageUrlOf(repost),
+        position: 1,
         posterCount: 1,
+        previewUrl: null,
         posterNote: NOTES.limit,
       });
       expect(routeState.storageReads).toEqual([]);
@@ -613,6 +633,7 @@ describeDb("how many posters an account gets", () => {
 
       expect(answer.structuredContent).toMatchObject({
         url: pageUrlOf(repost),
+        previewUrl: null,
         posterNote: NOTES.unavailable,
       });
       expect(imageBlocksOf(answer)).toEqual([]);
@@ -642,9 +663,43 @@ describeDb("what a stored file and a call leave behind", () => {
         expect(imageBlocksOf(answer)).toEqual([]);
         expect(answer.structuredContent).toMatchObject({
           url: pageUrlOf(repost),
+          previewUrl: null,
           posterNote: NOTES.unavailable,
         });
       }
+    });
+  });
+
+  it("a storage that fails gives the note and the page", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx, 1);
+      const person = await connectPerson(tx);
+      const fileKey = repost.fileKeys[0]!;
+      routeState.storageFails = true;
+      vi.mocked(logger.error).mockClear();
+
+      const answer = await runAsInNextJs(() => showPoster(person, repost));
+
+      expect(answer.isError).toBe(false);
+      expect(imageBlocksOf(answer)).toEqual([]);
+      expect(answer.structuredContent).toMatchObject({
+        url: pageUrlOf(repost),
+        posterCount: 1,
+        previewUrl: null,
+        posterNote: NOTES.unavailable,
+      });
+      expect(redisState.counts.get(postersKeyOf(person.userId))).toBe(1);
+      expect(logger.error).toHaveBeenCalledOnce();
+      expect(sentryCapture).toHaveBeenCalledOnce();
+      const [reported] = sentryCapture.mock.calls[0]! as [Error];
+      const logged = JSON.stringify([
+        vi.mocked(logger.debug).mock.calls,
+        vi.mocked(logger.info).mock.calls,
+        vi.mocked(logger.warn).mock.calls,
+        vi.mocked(logger.error).mock.calls,
+      ]);
+      expect(`${reported.message}\n${reported.stack}\n${reported.cause}`).not.toContain(fileKey);
+      expect(logged).not.toContain(fileKey);
     });
   });
 

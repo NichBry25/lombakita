@@ -30,8 +30,10 @@ import { updateCompetitionDraftTool } from "@/server/mcp/update-competition-draf
 export type ToolImage = { data: string; mimeType: "image/jpeg" };
 
 // isRecorded: the run has checked its answer against outputSchema and written its own call row.
+// A recorded run hands back no picture.
 export type ToolRunResult =
-  | { answer: unknown; isRecorded?: true; image?: ToolImage }
+  | { answer: unknown; isRecorded?: never; image?: ToolImage }
+  | { answer: unknown; isRecorded: true; image?: never }
   | { error: ToolError };
 
 export type McpTool<Input = unknown> = {
