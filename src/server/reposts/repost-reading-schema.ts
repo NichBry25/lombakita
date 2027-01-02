@@ -260,7 +260,10 @@ export const READING_INSTRUCTION =
   "name the post gives it, and one line for every guidebook section. " +
   "Give each cabang every audience the post states, also when the post states it once for the " +
   "whole competition, and never one it does not state. Umum alone is umum alone. Pelajar or " +
-  "siswa without a level is sd, smp and sma_smk. The English word students without a level is " +
+  "siswa without a level is sd, smp and sma_smk. A level printed in another place of the post " +
+  "for the same people wins over that: when a table says Siswa and a line above it says Siswa " +
+  "SMA/SMK, it is sma_smk alone. An age limit takes out every level outside it, where sd is up " +
+  "to 12 years, smp 12 to 15 and sma_smk 15 to 18. The English word students without a level is " +
   "sma_smk and mahasiswa. Teachers, lecturers, researchers and professionals are umum. Leave " +
   "audience empty when the post does not state who can join. Write in description every class, " +
   "age, semester or faculty the post asks of participants, as the post prints it. " +
@@ -276,9 +279,10 @@ export const READING_INSTRUCTION =
   "submission_deadline is the last day on which every participant must hand in the first work " +
   "the post asks for. A later work that only finalists or a next round hand in is a stage and " +
   "never submission_deadline. result_date is the day on which the winners are announced. The " +
-  "day on which finalists, semifinalists or those who pass a round are announced is a stage and " +
-  "never result_date. An announcement that does not say whom it is for, such as Pengumuman, is " +
-  "result_date. " +
+  "day on which finalists, semifinalists, a best five or ten or those who pass a round are " +
+  "announced is a stage and never result_date, also when scores are announced with them, such " +
+  "as Pengumuman Nilai dan 5 Besar. An announcement that does not say whom it is for, such as " +
+  "Pengumuman, is result_date. " +
   "Give city as the post prints the place, the city or the full address with the name of the " +
   "building, under 300 characters, without a link or a phone number. A platform such as Zoom is " +
   "no place. " +
